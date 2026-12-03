@@ -18,3 +18,16 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s Tests -p 'test_*.py' -v
+  disconnect-regression:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify physical disconnect barrier
+        run: |
+          mkdir -p build
+          cp Tools/FusionDisconnectSmoke.swift build/main.swift
+          swiftc Fusion/FusionDisconnectBarrier.swift build/main.swift -o build/disconnect-test
+          build/disconnect-test

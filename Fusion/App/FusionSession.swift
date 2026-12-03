@@ -50,7 +50,7 @@ final class FusionSession: ObservableObject {
         vehicle.cancelPairing()
         vehicle.stopProjection()
         let deadline = ProcessInfo.processInfo.systemUptime + 5
-        while !vehicle.canScan {
+        while !vehicle.fullyDisconnectedForFusion {
             guard ProcessInfo.processInfo.systemUptime < deadline else { return false }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }

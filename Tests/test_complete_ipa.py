@@ -14,17 +14,24 @@ from Tools.complete_ipa import complete_ipa, inspect_ipa
 RESOURCES = ("certificate.p7b", "leaf.cer", "private.x963")
 
 
-def write_ipa(path, resources=None, *, unsafe=False, simulator=False):
+def write_ipa(path, resources=None, *, unsafe=False, simulator=False, mach_platform=2,
+              mach_filetype=2, code_signature=False, signing_files=False, no_commands=False):
     info = {"CFBundleIdentifier": "local.lok.ridescreen.fusion", "CFBundleExecutable": "CarDash",
             "CFBundleShortVersionString": "1.3.0", "CFBundleVersion": "1001",
             "CFBundleSupportedPlatforms": ["iPhoneSimulator" if simulator else "iPhoneOS"]}
-    binary = struct.pack("<IIIIIIII", 0xfeedfacf, 0x0100000c, 0, 2, 0, 0, 0, 0) + b"UNCHANGED-CODE"
+    commands = b"" if no_commands else struct.pack("<6I", 0x32, 24, mach_platform, 0x100000, 0x110000, 0)
+    count = 0 if no_commands else 1
+    if code_signature:
+        commands += struct.pack("<4I", 0x1d, 16, 0, 0)
+        count += 1
+    binary = struct.pack("<IIIIIIII", 0xfeedfacf, 0x0100000c, 0, mach_filetype, count, len(commands), 0, 0) + commands + b"UNCHANGED-CODE"
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("Payload/CarDash.app/Info.plist", plistlib.dumps(info))
         archive.writestr("Payload/CarDash.app/CarDash", binary)
         for name, value in (resources or {}).items():
             archive.writestr("Payload/CarDash.app/" + name, value)
-        archive.writestr("Payload/CarDash.app/_CodeSignature/CodeResources", b"old signature")
+        if signing_files:
+            archive.writestr("Payload/CarDash.app/_CodeSignature/CodeResources", b"old signature")
         if unsafe:
             archive.writestr("../outside", b"escape")
     return binary
@@ -99,6 +106,31 @@ class CompleteIPATests(unittest.TestCase):
     def test_simulator_ipa_is_rejected(self):
         write_ipa(self.build, simulator=True)
         with self.assertRaisesRegex(ValueError, "iPhoneOS"):
+            inspect_ipa(self.build)
+
+    def test_arm64_simulator_binary_cannot_claim_device_platform_in_plist(self):
+        write_ipa(self.build, mach_platform=7)
+        with self.assertRaisesRegex(ValueError, "platform"):
+            inspect_ipa(self.build)
+
+    def test_dylib_cannot_be_packaged_as_the_app_executable(self):
+        write_ipa(self.build, mach_filetype=6)
+        with self.assertRaisesRegex(ValueError, "executable"):
+            inspect_ipa(self.build)
+
+    def test_header_without_platform_load_commands_is_rejected(self):
+        write_ipa(self.build, no_commands=True)
+        with self.assertRaises(ValueError):
+            inspect_ipa(self.build)
+
+    def test_code_signature_load_command_is_rejected(self):
+        write_ipa(self.build, code_signature=True)
+        with self.assertRaisesRegex(ValueError, "sign"):
+            inspect_ipa(self.build)
+
+    def test_signing_files_are_rejected(self):
+        write_ipa(self.build, signing_files=True)
+        with self.assertRaisesRegex(ValueError, "sign"):
             inspect_ipa(self.build)
 
     def test_existing_output_is_not_overwritten(self):

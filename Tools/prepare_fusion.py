@@ -42,6 +42,80 @@ def prepare(carwithin, dash, destination):
     # A DIS polling cycle includes optional register timeouts. Observe the complete
     # on/off/on event sequence rather than racing a two-second wall-clock deadline.
     # Runtime polling and all state/read-only assertions remain unchanged.
+    telemetry_tests = vendor / "Tests/NinebotDashCoreTests/NinebotDashCoreTests.swift"
+    replace(telemetry_tests, '''        client.connect(
+            credentials: NinebotBLECredentials(sn: Self.vecSN, bleKeyHex: Self.vecBLEKeyHex16),
+            profile: .defaultTwoWheeler
+        )
+
+        func waitFor(_ predicate: () -> Bool, timeout: TimeInterval = 2.0) -> Bool {
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                if predicate() { return true }
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            return predicate()
+        }
+
+        XCTAssertTrue(waitFor { client.telemetry.disStatusRaw == 0xD801 })
+        XCTAssertEqual(client.telemetry.effectiveVehiclePoweredOn, true)
+
+        vehicle.setRegister(board: 0x01, register: 0xB2, uint16LE: 0xD803) // power off / lock
+        XCTAssertTrue(waitFor { client.telemetry.disStatusRaw == 0xD803 })
+        XCTAssertEqual(client.telemetry.isVehicleLocked, true)
+        XCTAssertEqual(client.telemetry.effectiveVehiclePoweredOn, false)
+
+        vehicle.setRegister(board: 0x01, register: 0xB2, uint16LE: 0xD801) // power back on / unlock
+        XCTAssertTrue(waitFor { client.telemetry.disStatusRaw == 0xD801 })
+        XCTAssertEqual(client.telemetry.isVehicleLocked, false)
+        XCTAssertEqual(client.telemetry.effectiveVehiclePoweredOn, true)
+''', '''        // Unofficial fusion test synchronization, modified 2026-12-02.
+        let powerCycle = expectation(description: "DIS lock state completes on/off/on")
+        var phase = 0
+        client.onTelemetryUpdated = { [weak client] snapshot in
+            switch phase {
+            case 0 where snapshot.disStatusRaw == 0xD801:
+                XCTAssertEqual(snapshot.effectiveVehiclePoweredOn, true)
+                phase = 1
+                vehicle.setRegister(board: 0x01, register: 0xB2, uint16LE: 0xD803)
+            case 1 where snapshot.disStatusRaw == 0xD803:
+                XCTAssertEqual(snapshot.isVehicleLocked, true)
+                XCTAssertEqual(snapshot.effectiveVehiclePoweredOn, false)
+                phase = 2
+                vehicle.setRegister(board: 0x01, register: 0xB2, uint16LE: 0xD801)
+            case 2 where snapshot.disStatusRaw == 0xD801:
+                XCTAssertEqual(snapshot.isVehicleLocked, false)
+                XCTAssertEqual(snapshot.effectiveVehiclePoweredOn, true)
+                phase = 3
+                client?.onTelemetryUpdated = nil
+                powerCycle.fulfill()
+            default: break
+            }
+        }
+        client.connect(
+            credentials: NinebotBLECredentials(sn: Self.vecSN, bleKeyHex: Self.vecBLEKeyHex16),
+            profile: .defaultTwoWheeler
+        )
+        wait(for: [powerCycle], timeout: 20)
+''')
+    # Observe completion of the full fallback chain instead of a short wall-clock guess.
+    replace(telemetry_tests, """            client.connect(credentials: NinebotBLECredentials(sn: Self.vecSN, bleKeyHex: Self.vecBLEKeyHex16), profile: .defaultTwoWheeler)
+
+            let deadline = Date().addingTimeInterval(3.5)
+            while Date() < deadline {
+                if let v = client.telemetry.packVoltageVolts, v > 70.0 { break }
+                Thread.sleep(forTimeInterval: 0.02)
+            }""", """            let fallbackReady = expectation(description: "voltage fallback sequence completes")
+            var reportedFallback = false
+            client.onTelemetryUpdated = { snapshot in
+                if !reportedFallback, let voltage = snapshot.packVoltageVolts, voltage > 70 {
+                    reportedFallback = true
+                    fallbackReady.fulfill()
+                }
+            }
+            client.connect(credentials: NinebotBLECredentials(sn: Self.vecSN, bleKeyHex: Self.vecBLEKeyHex16), profile: .defaultTwoWheeler)
+            wait(for: [fallbackReady], timeout: 20)
+""")
     app = destination / "App"
     icon = app / "Assets.xcassets/AppIcon.appiconset/AppIcon.png"
     master = ROOT / "Fusion/Assets/AppIconMaster.png"
@@ -65,6 +139,7 @@ def prepare(carwithin, dash, destination):
     for file in (ROOT / "Fusion/App").glob("*.swift"):
         shutil.copy2(file, app / file.name)
     shutil.copy2(ROOT / "Fusion/FusionVehicleBinding.swift", destination / "Sources/TDSCarKitCore")
+    shutil.copy2(ROOT / "Fusion/FusionDisconnectBarrier.swift", destination / "Sources/TDSCarKitCore")
     integration_tests = destination / "Tests/FusionInteroperabilityTests"
     integration_tests.mkdir(parents=True)
     for file in (ROOT / "Fusion").glob("*Tests.swift"):
@@ -77,6 +152,19 @@ def prepare(carwithin, dash, destination):
     replace(app / "AppDelegate.swift", "final class AppDelegate: UIResponder, UIApplicationDelegate {", "final class AppDelegate: UIResponder, UIApplicationDelegate {\n    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {\n        signal(SIGPIPE, SIG_IGN)\n        return true\n    }")
 
     vehicle = app / "NinebotVehicleConnection.swift"
+    replace(vehicle, "import Foundation", "import Foundation\n#if canImport(TDSCarKitCore)\nimport TDSCarKitCore\n#endif")
+    replace(vehicle, "    @Published private var peripheral: CBPeripheral?", """    @Published private var peripheral: CBPeripheral? {
+        willSet {
+            if let previous = peripheral, previous !== newValue {
+                fusionRetirement.retain(previous, isDisconnected: { $0.state == .disconnected })
+            }
+        }
+    }
+    private var fusionRetirement = FusionDisconnectBarrier<CBPeripheral>()
+    var fullyDisconnectedForFusion: Bool {
+        fusionRetirement.isReady(active: peripheral.map { [$0] } ?? [],
+            isDisconnected: { $0.state == .disconnected }) && canScan
+    }""")
     replace(vehicle, "var onLog: ((String) -> Void)?", "var onLog: ((String) -> Void)?\n    var onAuthenticated: ((NinebotVehicle, Data) -> Void)?")
     replace(vehicle, "try keyStore.confirmAuthentication(key, for: selection.id)", "try keyStore.confirmAuthentication(key, for: selection.id)\n                    if let serialNumber { onAuthenticated?(selection, serialNumber) }")
     replace(vehicle, '''                        updateGarage {
@@ -199,6 +287,8 @@ def prepare(carwithin, dash, destination):
         stopBMSScan()
         disconnectExternalController()
         disconnectBMS()
+        await externalControllerClient.flushForFusion()
+        await smartBMSClient.flushForFusion()
         bleTransport.configureXiaohaScan(enabled: false, intervalSec: 20, boundPrefix: nil, boundDeviceID: nil)
         previewServer.stop()
         isPreviewServerRunning = false
@@ -255,7 +345,7 @@ def prepare(carwithin, dash, destination):
             let done = await withCheckedContinuation { continuation in
                 queue.async { [self] in
                     fusionDisconnecting.removeAll { $0.state == .disconnected }
-                    continuation.resume(returning: activePeripheral == nil && fusionDisconnecting.isEmpty)
+                    continuation.resume(returning: activePeripheral == nil && controllerPeripheral == nil && bmsPeripheral == nil && fusionDisconnecting.isEmpty)
                 }
             }
             if done { return true }
@@ -266,8 +356,13 @@ def prepare(carwithin, dash, destination):
 
     func disconnect() {
         queue.async''')
-    for path in [vendor / "Sources/NinebotDashCore/NinebotStreamer.swift", vendor / "Sources/NinebotDashCore/BLE/NinebotBLETelemetryClient.swift"]:
-        class_name = "NinebotStreamer" if path.name == "NinebotStreamer.swift" else "NinebotBLETelemetryClient"
+    for relative, class_name in [
+        ("Sources/NinebotDashCore/NinebotStreamer.swift", "NinebotStreamer"),
+        ("Sources/NinebotDashCore/BLE/NinebotBLETelemetryClient.swift", "NinebotBLETelemetryClient"),
+        ("Sources/NinebotDashCore/Controllers/ExternalControllerBLEClient.swift", "ExternalControllerBLEClient"),
+        ("Sources/NinebotDashCore/Battery/BMS/SmartBMSBLEClient.swift", "SmartBMSBLEClient"),
+    ]:
+        path = vendor / relative
         text = path.read_text(encoding="utf-8")
         anchor = "public final class " + class_name
         start = text.index(anchor)

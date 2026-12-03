@@ -22,18 +22,29 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Fix candidate to current official releases
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 Tools/cardash_sync.py detect
+          python3 Tools/cardash_sync.py hydrate
       - name: Version for first device build
         run: |
           echo "CARDASH_VERSION=1.3.0" >> "$GITHUB_ENV"
           echo "CARDASH_BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Test and build both projection modes
         run: bash Tools/build_fusion.sh
+      - name: Complete verified unsigned IPA
+        run: python3 Tools/complete_ipa.py --build build/artifacts/CarDash-build-only.ipa
       - name: Retain build and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: CarDash-first-build
           path: |
+            release/
+            candidate.json
             build/artifacts/
             build/logs/
           retention-days: 3

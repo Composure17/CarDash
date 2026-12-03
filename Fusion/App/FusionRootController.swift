@@ -147,7 +147,7 @@ private struct FusionAboutView: View {
                 Text("CarPlay、主题仪表与导航，来自下列开源项目。融合修改：2026-12-02。")
                 Link("CarWithin · xmz28", destination: URL(string: "https://github.com/xmz28/CarWithin")!)
                 Link("NinebotDash · Fancy (zyfzsi)", destination: URL(string: "https://github.com/zyfzsi/NinebotDash")!)
-                Link("本融合版源码", destination: URL(string: "https://github.com/Composure17/CarWithin-MZ130/tree/feature/fusion")!)
+                Link("本融合版源码", destination: URL(string: "https://github.com/Composure17/CarDash")!)
                 Text("本版本独立修改，与两位原作者及车辆厂商无隶属或背书关系。保留所有主题作者署名。")
             }
             Section("开源许可") {

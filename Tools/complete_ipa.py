@@ -27,7 +27,7 @@ RESOURCES = ("certificate.p7b", "leaf.cer", "private.x963")
 BUNDLE_ID = "local.lok.ridescreen.fusion"
 
 
-def inspect_ipa(path):
+def inspect_ipa(path, *, allow_signed=False):
     with zipfile.ZipFile(path) as archive:
         items = archive.infolist()
         if len(items) > 20000 or sum(i.file_size for i in items) > 512 * 1024 * 1024:
@@ -41,6 +41,8 @@ def inspect_ipa(path):
                 raise ValueError("unsafe archive path")
             if entry.flag_bits & 1:
                 raise ValueError("encrypted archive entry")
+            if not allow_signed and ("_CodeSignature" in value.parts or value.name in ("embedded.mobileprovision", "CodeResources")):
+                raise ValueError("signing material in unsigned IPA")
         infos = [n for n in names if n.startswith("Payload/") and n.count("/") == 2 and n.endswith(".app/Info.plist")]
         if len(infos) != 1:
             raise ValueError("IPA must contain one application")
@@ -54,6 +56,32 @@ def inspect_ipa(path):
         binary = archive.read(prefix + executable)
         if len(binary) < 32 or struct.unpack("<II", binary[:8]) != (0xfeedfacf, 0x0100000c):
             raise ValueError("expected arm64 device Mach-O executable")
+        _, _, _, filetype, count, command_bytes, _, _ = struct.unpack("<8I", binary[:32])
+        if filetype != 2:
+            raise ValueError("Mach-O is not an executable")
+        if not 0 < count <= 1024 or command_bytes > len(binary) - 32:
+            raise ValueError("invalid Mach-O load commands")
+        offset, end, device_platform = 32, 32 + command_bytes, False
+        for _ in range(count):
+            if offset + 8 > end:
+                raise ValueError("truncated Mach-O command")
+            command, size = struct.unpack("<II", binary[offset:offset + 8])
+            if size < 8 or size % 8 or offset + size > end:
+                raise ValueError("invalid Mach-O command size")
+            if command == 0x32:
+                if size < 24:
+                    raise ValueError("invalid platform command")
+                platform, _, _, tools = struct.unpack("<4I", binary[offset + 8:offset + 24])
+                if platform != 2 or size < 24 + tools * 8:
+                    raise ValueError("Mach-O platform is not iOS device")
+                device_platform = True
+            elif command == 0x25:
+                device_platform = True
+            elif command == 0x1d and not allow_signed:
+                raise ValueError("code signature in unsigned Mach-O")
+            offset += size
+        if offset != end or not device_platform:
+            raise ValueError("missing or invalid iOS device platform")
         if archive.testzip() is not None:
             raise ValueError("IPA archive integrity failure")
         return {"prefix": prefix, "info": info, "executable": executable,
@@ -107,7 +135,7 @@ def complete_ipa(donor, build, output, expected_sha256):
         raise FileExistsError("output already exists")
     if hashlib.sha256(donor.read_bytes()).hexdigest() != expected_sha256:
         raise ValueError("donor SHA-256 mismatch")
-    source = inspect_ipa(donor)
+    source = inspect_ipa(donor, allow_signed=True)
     target = inspect_ipa(build)
     if target["info"].get("CFBundleIdentifier") != BUNDLE_ID:
         raise ValueError("unexpected CarDash Bundle ID")

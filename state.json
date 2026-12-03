@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "attempts": {
+    "ba169a6e22d7b3590e753107ba271d9f3790ddde9e82b686284774347b9fdc71": {
+      "candidate_key": "ba169a6e22d7b3590e753107ba271d9f3790ddde9e82b686284774347b9fdc71",
+      "status": "failure",
+      "run_url": "https://github.com/Composure17/CarDash/actions/runs/47141158210",
+      "recorded_at": "2026-12-03T15:56:23.667610+00:00",
+      "release_id": null
+    }
+  }
+}

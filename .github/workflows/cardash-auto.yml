@@ -74,13 +74,11 @@ jobs:
           echo "CARDASH_BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Test and build the integrated application
         run: bash Tools/build_fusion.sh
-      - name: Complete and verify unsigned IPA
-        run: python3 Tools/complete_ipa.py --build build/artifacts/CarDash-build-only.ipa
-      - name: Retain verified release files
+      - name: Retain compiled application
         uses: actions/upload-artifact@v4
         with:
-          name: verified-release
-          path: release/
+          name: compiled-application
+          path: build/artifacts/CarDash-build-only.ipa
           retention-days: 3
           if-no-files-found: error
       - name: Keep diagnostic logs
@@ -91,8 +89,38 @@ jobs:
           path: build/logs/
           retention-days: 3
           if-no-files-found: warn
-  publish:
+  package:
     needs: [detect, build]
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CARDASH_EXPECTED_KEY: ${{ needs.detect.outputs.candidate_key }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate
+          path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: compiled-application
+          path: build/artifacts/
+      - name: Fetch exact source revisions for the source archive
+        run: python3 Tools/cardash_sync.py hydrate
+      - name: Complete and verify unsigned IPA
+        run: python3 Tools/complete_ipa.py --build build/artifacts/CarDash-build-only.ipa
+      - name: Retain verified release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: release/
+          retention-days: 3
+          if-no-files-found: error
+  publish:
+    needs: [detect, build, package]
     if: always() && (needs.detect.outputs.build == 'true' || needs.detect.outputs.repair == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -107,7 +135,7 @@ jobs:
           name: candidate
           path: .
       - name: Get verified output
-        if: needs.build.result == 'success'
+        if: needs.package.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: verified-release
@@ -116,5 +144,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CARDASH_EXPECTED_KEY: ${{ needs.detect.outputs.candidate_key }}
-          BUILD_RESULT: ${{ needs.detect.outputs.repair == 'true' && 'published' || needs.build.result }}
+          BUILD_RESULT: ${{ needs.detect.outputs.repair == 'true' && 'published' || needs.package.result }}
         run: python3 Tools/cardash_sync.py finish --result "$BUILD_RESULT"

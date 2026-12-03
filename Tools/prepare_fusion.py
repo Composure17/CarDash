@@ -103,7 +103,7 @@ def prepare(carwithin, dash, destination):
             "zh-Hans": {"stringUnit": {"state": "translated", "value": new}}
         }}
     catalog_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-    replace(receiver, "let ninebotVehicle = NinebotVehicleConnection()", "let ninebotVehicle = FusionSession.shared.vehicle")
+    replace(receiver, "let ninebotVehicle = NinebotVehicleConnection(profileSuffix: ninebotVehicleProfileSuffix)", "let ninebotVehicle = FusionSession.shared.vehicle")
     replace(receiver, "@objc private func toggleReceiver() {", "@objc private func toggleReceiver() {\n        guard fusionModeActive else { return }")
     replace(receiver, "private func probeInstrumentAutoStart() {", "private func probeInstrumentAutoStart() {\n        guard fusionModeActive else { return }")
     replace(receiver, "private func beginVehicleProjection() -> Bool {", "private func beginVehicleProjection() -> Bool {\n        guard fusionModeActive else { return false }")
@@ -148,8 +148,6 @@ def prepare(carwithin, dash, destination):
     replace(content, "@StateObject private var controller = DashboardController()", "@ObservedObject var controller: DashboardController")
     # A retained, hidden theme view must not change the other tabs' window appearance.
     replace(content, "guard let window, window.overrideUserInterfaceStyle != style else { return }", "guard FusionSession.shared.themeModeActive, let window, window.overrideUserInterfaceStyle != style else { return }")
-    replace(content, '.navigationTitle("NinebotDash")', '.navigationTitle("主题导航")')
-    replace(content, '"先打开 NinebotDash"', '"先打开 CarDash"')
     replace(content, '"欢迎使用 NinebotDash"', '"欢迎使用 CarDash"')
     replace(content, '"开启仪表投屏后，先上划关闭「九号出行」再点下方按钮"', '"先在「连接车辆」完成绑定，连接仪表 Wi-Fi 后再开始投屏"')
     replace(content, "ForEach(controller.dashboardModel.availableFpsOptions, id:", "ForEach(controller.dashboardModel == .fourThreeInch ? [5, 10] : controller.dashboardModel.availableFpsOptions, id:")
@@ -246,7 +244,11 @@ def prepare(carwithin, dash, destination):
 
     transport = ui / "CoreBluetoothTransport.swift"
     replace(transport, "private var activePeripheral: CBPeripheral?", "private var activePeripheral: CBPeripheral?\n    private var fusionDisconnecting: [CBPeripheral] = []")
-    replace(transport, "                central.cancelPeripheralConnection(peripheral)\n            }\n            peripheral.delegate = nil", "                fusionDisconnecting.removeAll { $0.state == .disconnected }\n                if !fusionDisconnecting.contains(where: { $0.identifier == peripheral.identifier }) { fusionDisconnecting.append(peripheral) }\n                central.cancelPeripheralConnection(peripheral)\n            }\n            peripheral.delegate = nil", count=3)
+    replace(transport, "                central.cancelPeripheralConnection(peripheral)\n            }\n            peripheral.delegate = nil", "                fusionDisconnecting.removeAll { $0.state == .disconnected }\n                if !fusionDisconnecting.contains(where: { $0.identifier == peripheral.identifier }) { fusionDisconnecting.append(peripheral) }\n                central.cancelPeripheralConnection(peripheral)\n            }\n            peripheral.delegate = nil", count=2)
+    replace(transport, "        if let peripheral = controllerPeripheral {\n            if cancelConnection && (peripheral.state == .connected || peripheral.state == .connecting) {", """        if let peripheral = controllerPeripheral {
+            if cancelConnection && (peripheral.state == .connected || peripheral.state == .connecting) {
+                fusionDisconnecting.removeAll { $0.state == .disconnected }
+                if !fusionDisconnecting.contains(where: { $0.identifier == peripheral.identifier }) { fusionDisconnecting.append(peripheral) }""")
     replace(transport, "    func disconnect() {\n        queue.async", '''    func waitForFusionDisconnect() async -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + 5
         while true {

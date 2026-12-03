@@ -6,6 +6,7 @@ import argparse
 import base64
 import hashlib
 import json
+import io
 from pathlib import Path, PurePosixPath
 import plistlib
 import re
@@ -177,6 +178,11 @@ def make_source_archive(output, candidate):
     output = Path(output)
     files = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z"]).decode().split("\0")
     with tarfile.open(output, "w:gz") as archive:
+        lock = (json.dumps(candidate, indent=2) + "\n").encode()
+        entry = tarfile.TarInfo("CarDash-source/SOURCE-LOCK.json")
+        entry.size = len(lock)
+        entry.mode = 0o644
+        archive.addfile(entry, io.BytesIO(lock))
         for relative in files:
             if not relative:
                 continue

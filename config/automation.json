@@ -1,0 +1,6 @@
+{
+  "check_interval_hours": 12,
+  "schedule_enabled": false,
+  "release_channel": "prerelease",
+  "repository_visibility": "public"
+}

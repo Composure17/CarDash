@@ -1,0 +1,109 @@
+name: CarDash automatic update
+on:
+  workflow_dispatch:
+    inputs:
+      retry_failed:
+        description: Retry the same previously failed upstream pair
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: cardash-upstream-sync
+  cancel-in-progress: false
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      repair: ${{ steps.plan.outputs.repair }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check automation regressions
+        run: python -m unittest discover -s Tests -p 'test_*.py' -v
+      - name: Detect official iOS release pair
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY_FAILED: ${{ inputs.retry_failed }}
+        run: |
+          args=()
+          if [ "$RETRY_FAILED" = "true" ]; then args+=(--retry); fi
+          python Tools/cardash_sync.py detect "${args[@]}"
+      - name: Preserve fixed candidate
+        if: steps.plan.outputs.build == 'true' || steps.plan.outputs.repair == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate
+          path: candidate.json
+          retention-days: 3
+  build:
+    needs: detect
+    if: needs.detect.outputs.build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate
+          path: .
+      - name: Fetch exact upstream revisions
+        run: python3 Tools/cardash_sync.py hydrate
+      - name: Set CarDash version
+        run: |
+          echo "CARDASH_VERSION=1.3.0" >> "$GITHUB_ENV"
+          echo "CARDASH_BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Test and build the integrated application
+        run: bash Tools/build_fusion.sh
+      - name: Complete and verify unsigned IPA
+        run: python3 Tools/complete_ipa.py --build build/artifacts/CarDash-build-only.ipa
+      - name: Retain verified release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: release/
+          retention-days: 3
+          if-no-files-found: error
+      - name: Keep diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build/logs/
+          retention-days: 3
+          if-no-files-found: warn
+  publish:
+    needs: [detect, build]
+    if: always() && (needs.detect.outputs.build == 'true' || needs.detect.outputs.repair == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate
+          path: .
+      - name: Get verified output
+        if: needs.build.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: release/
+      - name: Publish test version or preserve previous success
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RESULT: ${{ needs.detect.outputs.repair == 'true' && 'published' || needs.build.result }}
+        run: python3 Tools/cardash_sync.py finish --result "$BUILD_RESULT"

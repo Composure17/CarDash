@@ -198,6 +198,45 @@ def complete_release(release):
                 and required_assets() <= {a["name"] for a in release.get("assets", [])})
 
 
+def validate_release_manifest(candidate, release, body):
+    if not complete_release(release):
+        raise ValueError("published release is incomplete")
+    if not isinstance(body, bytes) or len(body) > 1024 * 1024:
+        raise ValueError("invalid release manifest size")
+    manifest = json.loads(body)
+    if manifest.get("candidate_key") != candidate_key(candidate):
+        raise ValueError("published candidate mismatch")
+    files = manifest.get("files", {})
+    if set(files) != required_assets() - {"manifest.json"}:
+        raise ValueError("published asset set mismatch")
+    assets = {a["name"]: a for a in release["assets"]}
+    if len(assets) != len(release["assets"]):
+        raise ValueError("duplicate published asset names")
+    manifest_asset = assets["manifest.json"]
+    if manifest_asset.get("digest") != "sha256:" + hashlib.sha256(body).hexdigest() or manifest_asset.get("size") != len(body):
+        raise ValueError("manifest asset digest mismatch")
+    for name, expected in files.items():
+        if not re.fullmatch(r"[0-9a-f]{64}", expected.get("sha256", "")):
+            raise ValueError("invalid published asset digest")
+        if assets[name].get("digest") != "sha256:" + expected["sha256"] or assets[name].get("size") != expected.get("size"):
+            raise ValueError("published asset changed: " + name)
+    return release["id"]
+
+
+def recover_published(client, candidate):
+    release = get_release(client, candidate)
+    if not complete_release(release):
+        raise ValueError("cannot recover incomplete release")
+    asset = next(a for a in release["assets"] if a["name"] == "manifest.json")
+    url = urllib.parse.urlparse(asset["browser_download_url"])
+    if url.scheme != "https" or url.netloc != "github.com" or not url.path.startswith("/" + client.repository + "/releases/download/"):
+        raise ValueError("invalid published manifest URL")
+    request = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "CarDash-Autosync"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        body = response.read(1024 * 1024 + 1)
+    return validate_release_manifest(candidate, release, body)
+
+
 def detect(client, integration_sha, retry=False):
     if not SHA.fullmatch(integration_sha):
         raise ValueError("invalid integration SHA")
@@ -262,6 +301,24 @@ def validate_publish_files(directory, candidate):
         raise ValueError("identity verification did not pass")
     if report.get("executable_unchanged") is not True or report.get("archive_integrity") != "passed":
         raise ValueError("IPA integrity verification did not pass")
+    # Publisher runs trusted code and independently rechecks the actual device IPA.
+    try:
+        from .complete_ipa import BUNDLE_ID, inspect_ipa, read_identity, validate_identity, download_donor
+    except ImportError:
+        from complete_ipa import BUNDLE_ID, inspect_ipa, read_identity, validate_identity, download_donor
+    import tempfile
+    details = inspect_ipa(directory / "CarDash-unsigned.ipa")
+    if details["info"].get("CFBundleIdentifier") != BUNDLE_ID:
+        raise ValueError("published IPA Bundle ID mismatch")
+    if details["info"].get("CFBundleShortVersionString") != report.get("version") or details["info"].get("CFBundleVersion") != report.get("build"):
+        raise ValueError("published IPA version mismatch")
+    actual_resources = read_identity(directory / "CarDash-unsigned.ipa", details)
+    if validate_identity(actual_resources) != report["validation"]:
+        raise ValueError("published identity validation mismatch")
+    with tempfile.TemporaryDirectory() as temp:
+        donor = download_donor(candidate, Path(temp) / "donor.ipa")
+        if actual_resources != read_identity(donor, inspect_ipa(donor)):
+            raise ValueError("published resources differ from pinned public donor")
     return manifest
 
 
@@ -318,6 +375,7 @@ def main():
         if output:
             with open(output, "a") as stream:
                 stream.write("build=" + str(reason == "build").lower() + "\n")
+                stream.write("repair=" + str(reason == "already-published").lower() + "\n")
                 stream.write("candidate_key=" + candidate_key(candidate) + "\n")
         print(json.dumps({"decision": reason, "candidate": candidate}, indent=2))
     elif args.command == "hydrate":
@@ -330,6 +388,9 @@ def main():
         try:
             if args.result == "success":
                 release_id = publish(client, candidate, args.artifacts)
+                outcome = "success"
+            elif args.result == "published":
+                release_id = recover_published(client, candidate)
                 outcome = "success"
         finally:
             state, sha = client.read_state()

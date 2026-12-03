@@ -245,8 +245,8 @@ def prepare(carwithin, dash, destination):
     transport = ui / "CoreBluetoothTransport.swift"
     replace(transport, "private var activePeripheral: CBPeripheral?", "private var activePeripheral: CBPeripheral?\n    private var fusionDisconnecting: [CBPeripheral] = []")
     replace(transport, "                central.cancelPeripheralConnection(peripheral)\n            }\n            peripheral.delegate = nil", "                fusionDisconnecting.removeAll { $0.state == .disconnected }\n                if !fusionDisconnecting.contains(where: { $0.identifier == peripheral.identifier }) { fusionDisconnecting.append(peripheral) }\n                central.cancelPeripheralConnection(peripheral)\n            }\n            peripheral.delegate = nil", count=2)
-    replace(transport, "        if let peripheral = controllerPeripheral {\n            if cancelConnection && (peripheral.state == .connected || peripheral.state == .connecting) {", """        if let peripheral = controllerPeripheral {
-            if cancelConnection && (peripheral.state == .connected || peripheral.state == .connecting) {
+    replace(transport, "        if let peripheral = controllerPeripheral {\n            if cancelConnection && peripheral.state != .disconnected {", """        if let peripheral = controllerPeripheral {
+            if cancelConnection && peripheral.state != .disconnected {
                 fusionDisconnecting.removeAll { $0.state == .disconnected }
                 if !fusionDisconnecting.contains(where: { $0.identifier == peripheral.identifier }) { fusionDisconnecting.append(peripheral) }""")
     replace(transport, "    func disconnect() {\n        queue.async", '''    func waitForFusionDisconnect() async -> Bool {

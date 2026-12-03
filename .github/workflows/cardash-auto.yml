@@ -18,6 +18,7 @@ jobs:
     outputs:
       build: ${{ steps.plan.outputs.build }}
       repair: ${{ steps.plan.outputs.repair }}
+      candidate_key: ${{ steps.plan.outputs.candidate_key }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +49,8 @@ jobs:
     if: needs.detect.outputs.build == 'true'
     runs-on: macos-15
     timeout-minutes: 45
+    env:
+      CARDASH_EXPECTED_KEY: ${{ needs.detect.outputs.candidate_key }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,5 +108,6 @@ jobs:
       - name: Publish test version or preserve previous success
         env:
           GH_TOKEN: ${{ github.token }}
+          CARDASH_EXPECTED_KEY: ${{ needs.detect.outputs.candidate_key }}
           BUILD_RESULT: ${{ needs.detect.outputs.repair == 'true' && 'published' || needs.build.result }}
         run: python3 Tools/cardash_sync.py finish --result "$BUILD_RESULT"

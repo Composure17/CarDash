@@ -79,6 +79,14 @@ def candidate_key(candidate):
     return hashlib.sha256(json.dumps(stable, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def validate_binding(candidate, expected_key, expected_sha):
+    if not expected_key or candidate_key(candidate) != expected_key:
+        raise ValueError("candidate differs from independent detector output")
+    if not expected_sha or candidate["integration_sha"] != expected_sha:
+        raise ValueError("candidate integration revision differs from workflow revision")
+    return candidate
+
+
 def decide(candidate, state, retry=False):
     key = candidate_key(candidate)
     prior = state.get("attempts", {}).get(key)
@@ -86,11 +94,13 @@ def decide(candidate, state, retry=False):
         return "already-successful"
     if prior and prior.get("status") == "failure" and not retry:
         return "previously-failed"
+    if prior and prior.get("status") == "publication-interrupted" and prior.get("publication_attempts", 0) >= 3 and not retry:
+        return "previously-failed"
     return "build"
 
 
 def record_result(state, candidate, status, run_url, release_id=None):
-    if status not in ("success", "failure"):
+    if status not in ("success", "failure", "publication-interrupted"):
         raise ValueError("invalid terminal status")
     if status == "success" and (not isinstance(release_id, int) or release_id <= 0):
         raise ValueError("successful result requires a release ID")
@@ -99,6 +109,8 @@ def record_result(state, candidate, status, run_url, release_id=None):
     key = candidate_key(candidate)
     attempt = {"candidate_key": key, "status": status, "run_url": run_url,
                "recorded_at": now(), "release_id": release_id}
+    if status == "publication-interrupted":
+        attempt["publication_attempts"] = result.get("attempts", {}).get(key, {}).get("publication_attempts", 0) + 1
     result.setdefault("attempts", {})[key] = attempt
     if status == "success":
         result["latest_success"] = copy.deepcopy(attempt)
@@ -184,7 +196,16 @@ def get_release(client, candidate):
         return client.call("GET", "/repos/" + client.repository + "/releases/tags/" + release_tag(candidate))
     except urllib.error.HTTPError as error:
         if error.code == 404:
-            return None
+            for page in range(1, 51):
+                releases = client.call("GET", "/repos/" + client.repository + "/releases?per_page=100&page=" + str(page))
+                matches = [r for r in releases if r.get("tag_name") == release_tag(candidate)]
+                if len(matches) > 1:
+                    raise ValueError("ambiguous release tag")
+                if matches:
+                    return matches[0]
+                if len(releases) < 100:
+                    return None
+            raise ValueError("release listing exceeded safe pagination limit")
         raise
 
 
@@ -254,9 +275,7 @@ def detect(client, integration_sha, retry=False):
             "asset_size": asset["size"]}
     validate_candidate(candidate)
     state, _ = client.read_state()
-    reason = decide(candidate, state, retry)
-    if reason == "build" and complete_release(get_release(client, candidate)):
-        reason = "already-published"
+    reason = "already-published" if complete_release(get_release(client, candidate)) else decide(candidate, state, retry)
     return candidate, reason
 
 
@@ -275,6 +294,22 @@ def hydrate(candidate):
         actual = subprocess.check_output(["git", "-C", str(destination), "rev-parse", "HEAD"], text=True).strip()
         if actual != value["sha"]:
             raise ValueError("upstream checkout mismatch")
+
+
+def verify_release_claims(report, manifest, checksum_text):
+    if report.get("device_tested") is not False or report.get("apple_authentication_tested") is not False:
+        raise ValueError("unverified test build must not claim device or Apple authentication testing")
+    if report.get("sha256") != manifest["files"]["CarDash-unsigned.ipa"]["sha256"]:
+        raise ValueError("verification report IPA digest is stale")
+    expected_sums = {name: item["sha256"] for name, item in manifest["files"].items() if name != "SHA256SUMS"}
+    actual_sums = {}
+    for line in checksum_text.splitlines():
+        match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9_.-]+)", line)
+        if not match or match[2] in actual_sums:
+            raise ValueError("invalid release checksum file")
+        actual_sums[match[2]] = match[1]
+    if actual_sums != expected_sums:
+        raise ValueError("release checksum file does not match uploaded files")
 
 
 def validate_publish_files(directory, candidate):
@@ -301,6 +336,7 @@ def validate_publish_files(directory, candidate):
         raise ValueError("identity verification did not pass")
     if report.get("executable_unchanged") is not True or report.get("archive_integrity") != "passed":
         raise ValueError("IPA integrity verification did not pass")
+    verify_release_claims(report, manifest, (directory / "SHA256SUMS").read_text())
     # Publisher runs trusted code and independently rechecks the actual device IPA.
     try:
         from .complete_ipa import BUNDLE_ID, inspect_ipa, read_identity, validate_identity, download_donor
@@ -317,7 +353,7 @@ def validate_publish_files(directory, candidate):
         raise ValueError("published identity validation mismatch")
     with tempfile.TemporaryDirectory() as temp:
         donor = download_donor(candidate, Path(temp) / "donor.ipa")
-        if actual_resources != read_identity(donor, inspect_ipa(donor)):
+        if actual_resources != read_identity(donor, inspect_ipa(donor, allow_signed=True)):
             raise ValueError("published resources differ from pinned public donor")
     return manifest
 
@@ -334,12 +370,18 @@ def publish(client, candidate, directory):
         return existing["id"]
     if existing and not existing.get("draft"):
         raise ValueError("published release is incomplete; refusing overwrite")
+    ownership = "CarDash-Candidate-SHA256: " + candidate_key(candidate)
+    if existing:
+        if existing.get("tag_name") != release_tag(candidate) or ownership not in existing.get("body", ""):
+            raise ValueError("unrecognized candidate draft; refusing replacement")
+        client.call("DELETE", "/repos/" + client.repository + "/releases/" + str(existing["id"]))
+        existing = None
     versions = " + ".join(name + " " + value["tag"] for name, value in candidate["upstreams"].items())
     base = "/repos/" + client.repository + "/releases"
     release = existing or client.call("POST", base, {
         "tag_name": release_tag(candidate), "target_commitish": candidate["integration_sha"],
         "name": "CarDash auto · " + versions, "draft": True, "prerelease": True,
-        "body": "自动融合测试版；未签名，需自行签名并实车验证。\n\n" + versions
+        "body": ownership + "\n\n自动融合测试版；未签名，需自行签名并实车验证。\n\n" + versions
                 + "\n\n源码、校验值和验证报告见附件。构建通过不代表所有仪表已通过实车测试。"})
     assets = {a["name"]: a for a in release.get("assets", [])}
     for name in sorted(required_assets()):
@@ -366,6 +408,8 @@ def main():
     parser.add_argument("--retry", action="store_true")
     parser.add_argument("--result", default="failure")
     parser.add_argument("--artifacts", type=Path, default=Path("release"))
+    parser.add_argument("--expected-key", default=os.environ.get("CARDASH_EXPECTED_KEY", ""))
+    parser.add_argument("--expected-sha", default=os.environ.get("GITHUB_SHA", ""))
     args = parser.parse_args()
     if args.command == "detect":
         client = GitHub(args.repository)
@@ -379,12 +423,16 @@ def main():
                 stream.write("candidate_key=" + candidate_key(candidate) + "\n")
         print(json.dumps({"decision": reason, "candidate": candidate}, indent=2))
     elif args.command == "hydrate":
-        hydrate(json.loads(args.candidate.read_text()))
+        candidate = json.loads(args.candidate.read_text())
+        if args.expected_key:
+            validate_binding(candidate, args.expected_key, args.expected_sha)
+        hydrate(candidate)
     else:
         candidate = json.loads(args.candidate.read_text())
+        validate_binding(candidate, args.expected_key, args.expected_sha)
         client = GitHub(args.repository)
         release_id = None
-        outcome = "failure"
+        outcome = "publication-interrupted" if args.result in ("success", "published") else "failure"
         try:
             if args.result == "success":
                 release_id = publish(client, candidate, args.artifacts)

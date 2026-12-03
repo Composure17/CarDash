@@ -379,9 +379,14 @@ def publish(client, candidate, directory):
     versions = " + ".join(name + " " + value["tag"] for name, value in candidate["upstreams"].items())
     base = "/repos/" + client.repository + "/releases"
     release = existing or client.call("POST", base, {
-        "tag_name": release_tag(candidate), "target_commitish": candidate["integration_sha"],
+        # GITHUB_TOKEN cannot create/update a release whose target has different
+        # workflow files from the default branch. The publication tag is a catalog
+        # marker; candidate.json and the exact source archive identify the build.
+        "tag_name": release_tag(candidate), "target_commitish": "main",
         "name": "CarDash auto · " + versions, "draft": True, "prerelease": True,
         "body": ownership + "\n\n自动融合测试版；未签名，需自行签名并实车验证。\n\n" + versions
+                + "\n\n实际构建提交：" + candidate["integration_sha"]
+                + "\n发布标签指向发布时的 main；准确构建源码以附件源码包和 candidate.json 为准。"
                 + "\n\n源码、校验值和验证报告见附件。构建通过不代表所有仪表已通过实车测试。"})
     assets = {a["name"]: a for a in release.get("assets", [])}
     for name in sorted(required_assets()):

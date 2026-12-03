@@ -36,3 +36,5 @@ jobs:
             --expected-key df077988c17d587b6e3bef705920d44b2393367e0d500ebefe8a52de0426f623 \
             --expected-sha 00c83054bd9362a94499a2dc4bced30849112a18
 
+
+# Retry with the verified default-branch publication target; build identity remains fixed.

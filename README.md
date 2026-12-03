@@ -45,3 +45,5 @@ bash Tools/build_fusion.sh
 保留 [CarWithin](https://github.com/xmz28/CarWithin)（xmz28）和 [NinebotDash](https://github.com/zyfzsi/NinebotDash)（Fancy / zyfzsi）的版权、许可证与 NOTICE。融合修改按 AGPL-3.0-only 提供；NinebotDash 包含 GPL-3.0-only 及其 Section 7 补充条款，原文见子模块。应用关于页保留来源和许可信息。
 
 本项目与两位原作者、九号、Segway、高德或 Apple 无隶属或背书关系。
+
+Release 标签用于记录发布时的 main；实际编译提交和上游版本以 candidate.json、源码包内 SOURCE-LOCK.json 及发布说明为准。编译在 macOS 完成，完整打包和独立复核在 Linux 完成，保留全部认证资源校验。

@@ -64,6 +64,22 @@ class FakeAPI:
 
 
 class PublishRegressionTests(unittest.TestCase):
+    def test_release_permissions_do_not_require_workflow_write_for_old_build(self):
+        class DefaultBranchOnlyAPI(FakeAPI):
+            def call(self, method, path, data=None, *, binary=False):
+                if method == "POST" and path.endswith("/releases") and data["target_commitish"] != "main":
+                    raise urllib.error.HTTPError(path, 403, "workflow write permission required", {}, None)
+                return super().call(method, path, data, binary=binary)
+        c = candidate()
+        api = DefaultBranchOnlyAPI(c)
+        with tempfile.TemporaryDirectory() as folder:
+            from Tools.cardash_sync import required_assets
+            for name in required_assets():
+                (Path(folder) / name).write_bytes(b"verified immutable build")
+            with patch("Tools.cardash_sync.validate_publish_files", return_value={"files": {}}):
+                self.assertEqual(publish(api, c, folder), 99)
+        self.assertIn(c["integration_sha"], api.existing["body"])
+
     def test_publisher_requires_detector_key_and_immutable_integration_sha(self):
         c = candidate()
         with self.assertRaisesRegex(ValueError, "detector"):

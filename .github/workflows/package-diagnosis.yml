@@ -1,0 +1,43 @@
+name: CarDash packaging diagnosis
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/package-diagnosis.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: CarDash-first-build
+          run-id: 47138680481
+          github-token: ${{ github.token }}
+          path: received
+      - name: Diagnose donor key import without logging key bytes
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          from Tools.complete_ipa import download_donor, inspect_ipa, read_identity, validate_identity
+          candidate = json.loads(Path('received/candidate.json').read_text())
+          donor = download_donor(candidate, Path('build/donor.ipa'))
+          resources = read_identity(donor, inspect_ipa(donor, allow_signed=True))
+          print(subprocess.check_output(['openssl', 'version'], text=True).strip())
+          print('Resource byte lengths:', {n:len(v) for n,v in resources.items()})
+          try:
+              print(validate_identity(resources))
+          except Exception as error:
+              print(type(error).__name__, str(error))
+              cause = error.__cause__
+              if isinstance(cause, subprocess.CalledProcessError):
+                  print('OpenSSL diagnostic:', cause.stderr.decode(errors='replace')[:4000])
+              raise
+          PY

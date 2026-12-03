@@ -37,11 +37,13 @@ jobs:
           chunks = []
           for offset in range(0, len(body), 196608):
               chunk = body[offset:offset + 196608]
+              transport = base64.b64encode(chunk)
               result = client.call('POST', '/repos/Composure17/CarDash/git/blobs',
-                  {'encoding':'base64', 'content':base64.b64encode(chunk).decode()})
-              git_sha = hashlib.sha1(b'blob ' + str(len(chunk)).encode() + b'\0' + chunk).hexdigest()
+                  {'encoding':'utf-8', 'content':transport.decode()})
+              git_sha = hashlib.sha1(b'blob ' + str(len(transport)).encode() + b'\0' + transport).hexdigest()
               if result['sha'] != git_sha:
                   raise ValueError('Transfer object changed')
               chunks.append({'sha':result['sha'], 'size':len(chunk)})
           print('CARDASH_TRANSFER=' + json.dumps({'sha256':expected, 'size':len(body), 'chunks':chunks, 'verification':report}))
           PY
+

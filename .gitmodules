@@ -1,0 +1,6 @@
+[submodule "Vendor/CarWithin"]
+	path = Vendor/CarWithin
+	url = https://github.com/xmz28/CarWithin.git
+[submodule "Vendor/NinebotDash"]
+	path = Vendor/NinebotDash
+	url = https://github.com/zyfzsi/NinebotDash.git

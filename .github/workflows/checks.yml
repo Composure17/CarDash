@@ -18,3 +18,21 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s Tests -p 'test_*.py' -v
+  prepare-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare fused source against pinned upstreams
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          python Tools/prepare_fusion.py

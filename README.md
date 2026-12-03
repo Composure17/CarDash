@@ -1,12 +1,47 @@
 # CarDash
 
-CarWithin 与 NinebotDash 的独立融合版本；目标是每 12 小时检查官方 iOS 正式版，有更新时自动尝试融合、测试和构建。
+CarDash 是 CarWithin 与 NinebotDash 的非官方 iOS 融合版本，一个应用内提供 CarPlay 和仪表导航两种模式。使用统一的车辆配对入口；两个模式读取同一份已确认的蓝牙凭证，切换前等待旧连接释放。
 
-当前正在部署和验证自动化，尚未开启定时任务。安装包未签名，需要自行签名和实车测试。
+本轮适配目标：[CarWithin v1.0.9](https://github.com/xmz28/CarWithin/releases/tag/v1.0.9) + [NinebotDash v1.6.4](https://github.com/zyfzsi/NinebotDash/releases/tag/v1.6.4)。构建是否完成以 [Actions](https://github.com/Composure17/CarDash/actions) 和 [Releases](https://github.com/Composure17/CarDash/releases) 为准。自动构建产物是**未签名测试版**，需要自行签名安装；构建通过不代表已通过实车或 Apple 认证测试。
 
-## 来源
+## 自动更新
 
-- CarWithin: https://github.com/xmz28/CarWithin (AGPL-3.0-only)
-- NinebotDash: https://github.com/zyfzsi/NinebotDash (GPL-3.0-only, see upstream NOTICE)
+- 每 12 小时检查两边正式 iOS 发布版，北京时间每天 **08:17、20:17** 触发，GitHub 可能延迟调度。
+- 排除草稿、预发布和仅 Android 更新，固定上游提交、IPA SHA-256 和融合代码版本。无变化时跳过编译。
+- 使用 GitHub 标准 macOS runner 运行融合、测试、iPhoneOS arm64 编译与 IPA 校验，成功后发布 prerelease，保留此前成功版本。
+- 上游结构变化导致补丁或测试失败时停止本次发布并保留日志，需要修复融合适配。同一个失败候选默认跳过；可在 Actions 手动勾选 `retry_failed` 重试。
+- 发布网络中断可恢复，自动重试最多 3 次。长期无仓库活动时 GitHub 可能暂停定时任务，届时在 Actions 恢复。
 
-保留上游作者与许可证；组合修改按 AGPL-3.0-only 提供。与原作者及车辆厂商没有隶属或背书关系。
+无需向云端提供个人 Apple ID、签名证书或车辆密钥。
+
+## 使用
+
+1. 在“连接车辆”页扫描并配对自己的车辆，按提示在车辆上按 P 键确认，验证成功后设为当前车辆。
+2. 在 iOS 设置中连接仪表 Wi-Fi。
+3. 选择 CarPlay 或仪表导航模式，切换时等待旧连接释放。
+4. 高德 Web 服务 Key 在导航设置中填写，不要提交到本仓库。
+
+默认九号 4.3 寸、480×272 JPEG、最高 10 FPS、目标 `192.168.169.1`。MZ130 实际效果仍需用户签名安装后随车测试。
+
+CarPlay 模式保留 CarWithin 的仪表自动启动和重连能力。NinebotDash 上游也有“检测到仪表 Wi-Fi 自动连蓝牙并投屏”，默认关闭，受配对状态和 iOS 后台运行条件限制。自动连接不承诺 iOS 强制退出应用后还能自行启动应用。
+
+Bundle ID 保持为 `local.lok.ridescreen.fusion`，图标沿用原融合版本。更新时保持签名账号与 Bundle ID 一致以保留本应用数据。不同应用沙盒无法直接共享凭证，首次使用融合应用需要配对；两个模式只读取设备本地的 `confirmedKey`。
+
+## 构建
+
+macOS + Xcode：
+
+```bash
+git submodule update --init --recursive
+bash Tools/build_fusion.sh
+```
+
+输出 `build/artifacts/CarDash-build-only.ipa` 不包含公开认证资源。自动流水线从 SHA-256 固定的 CarWithin 官方公开 IPA 恢复所需资源，验证证书与密钥匹配、归档完整性、真实 iOS arm64 可执行文件、未签名状态及 Bundle ID，再生成完整 `CarDash-unsigned.ipa`。
+
+发布文件包括 IPA、对应源码 `CarDash-source.tar.gz`、candidate.json、verification.json、SHA256SUMS 和 manifest.json；源码包内的 SOURCE-LOCK.json 记录准确版本。日志位于 `build/logs`。自动化回归：`python -m unittest discover -s Tests -p 'test_*.py' -v`。
+
+## 授权与来源
+
+保留 [CarWithin](https://github.com/xmz28/CarWithin)（xmz28）和 [NinebotDash](https://github.com/zyfzsi/NinebotDash)（Fancy / zyfzsi）的版权、许可证与 NOTICE。融合修改按 AGPL-3.0-only 提供；NinebotDash 包含 GPL-3.0-only 及其 Section 7 补充条款，原文见子模块。应用关于页保留来源和许可信息。
+
+本项目与两位原作者、九号、Segway、高德或 Apple 无隶属或背书关系。

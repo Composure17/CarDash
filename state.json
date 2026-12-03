@@ -7,6 +7,14 @@
       "run_url": "https://github.com/Composure17/CarDash/actions/runs/47141158210",
       "recorded_at": "2026-12-03T15:56:23.667610+00:00",
       "release_id": null
+    },
+    "df077988c17d587b6e3bef705920d44b2393367e0d500ebefe8a52de0426f623": {
+      "candidate_key": "df077988c17d587b6e3bef705920d44b2393367e0d500ebefe8a52de0426f623",
+      "status": "publication-interrupted",
+      "run_url": "https://github.com/Composure17/CarDash/actions/runs/47144664800",
+      "recorded_at": "2026-12-03T15:56:56.327935+00:00",
+      "release_id": null,
+      "publication_attempts": 1
     }
   }
 }

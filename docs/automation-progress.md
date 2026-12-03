@@ -30,3 +30,13 @@
 - Seed release 47144664800 reached publisher validation, then GitHub returned 403 creating the release. Official release API requires workflow-write for historical targets with differing workflow files. Publication tag now uses main; exact build provenance remains in candidate/source archive/release notes.
 - Regression reproduced the 403 (RED); local suite after fix: 34 tests passed (GREEN).
 - E:\codex_project\CarWithin\Download-CarDash.cmd and .ps1 created, PowerShell syntax checked; direct local download is blocked by this execution environment's socket restriction.
+
+## Delivered
+
+- Published complete prerelease 467993040: https://github.com/Composure17/CarDash/releases/tag/cardash-auto-df077988c17d587b . Publisher run 47145671204 succeeded; automation/state latest_success records it.
+- Saved E:\codex_project\CarWithin\CarDash-1.3.0-build1002-unsigned.ipa (6544325 bytes), SHA256 a805a24fdcc99257a2d54a0a1f25574af0f0e8755c80d6e2b5b5af1f5fe344fe, plus adjacent verification JSON.
+- Local revalidation: real iPhoneOS arm64 executable, unsigned archive, matching Bundle ID/version/build, certificate/private-key/public-point checks all passed.
+- Direct socket transfer was unavailable. Authorized GitHub connector UTF-8 transfer objects delivered the exact published IPA; reconstructed bytes match the published digest. Temporary local transfer files removed.
+- Latest current-code checks 47147120195 passed. Automatic workflow is active with the 12-hour schedule; an older pre-publisher-fix run may still be queued and does not establish a new successful release.
+- One-off recovery, seed and delivery workflows are removed after successful delivery; the standard automatic updater, regression checks and manual build diagnostic remain.
+- Limitations: unsigned test build; no actual vehicle/Apple authentication test performed. Structural upstream changes still require integration maintenance.

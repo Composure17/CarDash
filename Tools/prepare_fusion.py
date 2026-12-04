@@ -175,6 +175,9 @@ def prepare(carwithin, dash, destination):
         }
     }
     private var fusionRetirement = FusionDisconnectBarrier<CBPeripheral>()
+    var hasProjectionIntentForFusion: Bool {
+        pendingProjection != nil || (purpose == .projection && wantsSession)
+    }
     var fullyDisconnectedForFusion: Bool {
         fusionRetirement.isReady(active: peripheral.map { [$0] } ?? [],
             isDisconnected: { $0.state == .disconnected }) && canScan
@@ -230,11 +233,15 @@ def prepare(carwithin, dash, destination):
                available: ReceiverConfiguration.wifiIPv4Address() != nil,
                foreground: UIApplication.shared.applicationState == .active,
                autoStartEnabled: instrumentAutoStartSwitch.isOn) {
-            // Rebuild both receiver and BLE intent only after a recorded network
-            // loss. A vehicle exit/manual stop on the same Wi-Fi stays respected.
-            if running || waitingForNetwork || requestedVehicleProjection { stop() }
+            // Preserve upstream background/source recovery when the receiver and
+            // BLE session still want to run. Rebuild only a stale receiver whose
+            // vehicle navigation intent was actually cleared (such as 0xFF).
+            if running, requestedVehicleProjection,
+               ninebotVehicle?.hasProjectionIntentForFusion == false { stop() }
             instrumentAutoStartSuppressed = nil
-            log("仪表 Wi-Fi 断开后已恢复，重置旧会话并重新检测自动投屏")
+            log(running || waitingForNetwork
+                ? "仪表 Wi-Fi 已恢复，保持现有 CarPlay 会话继续自动恢复"
+                : "仪表 Wi-Fi 断开后已恢复，重新检测自动投屏")
         }''')
     replace(receiver, "private func beginVehicleProjection() -> Bool {", "private func beginVehicleProjection() -> Bool {\n        guard fusionModeActive else { return false }")
     # Cross-mode handoff waits for the receiver queue and its Ninebot sender queue.

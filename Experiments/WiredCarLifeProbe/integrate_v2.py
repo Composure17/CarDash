@@ -49,6 +49,8 @@ def integrate_v2(source):
                 log?("USB v2 STATISTIC_INFO acknowledged; MD accepts HU; phone challenge remains separate")
             }''')
     s = once(s, '            try require(authAnswered, "unexpected_phase")', '            try require(authAnswered || profile == .hondaV2, "unexpected_phase")')
+    s = once(s, "            authAnswered = true", """            authAnswered = true
+            if profile == .hondaV2 { authAccepted = false; authenticated = false }""")
     s = once(s, '            authAccepted = true\n            send(1, 65611, CarLifeProtoWriter().number(1, 1).data)', '''            authAccepted = true
             if profile == .hondaV2 {
                 established(reason: authAnswered ? "v2 phone verification accepted by HU" : "v2 positive HU result; no phone challenge observed")

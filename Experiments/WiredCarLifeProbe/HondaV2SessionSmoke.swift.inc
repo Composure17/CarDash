@@ -49,6 +49,10 @@
         check(try CarLifeProto(parsing: sent.last!.payload).text(1) == hash, "nonce stops at second semicolon")
         do { try a.receive(message(98311,initVideo)); check(false,"pending challenge must block video") } catch { check(true,"pending challenge rejected") }
         try a.receive(message(98378,Data([8,1]))); check(a.authenticated,"positive HU verification")
+        try a.receive(message(98376,CarLifeProtoWriter().text(1,"2.0;new-challenge").data))
+        check(!a.authenticated,"new challenge invalidates previous acceptance")
+        do { try a.receive(message(98311,initVideo)); check(false,"stale acceptance must not unlock video") } catch { check(true,"new challenge blocks video until new result") }
+        try a.receive(message(98378,Data([8,1])));check(a.authenticated,"new challenge accepted independently")
         let bad = newSession(); try bad.receive(message(98305,version))
         do { try bad.receive(message(98378,Data([8,0]))); check(false,"negative verification accepted") } catch { check(true,"negative result rejected") }
         check(!bad.authenticated,"negative result leaves session unauthenticated")

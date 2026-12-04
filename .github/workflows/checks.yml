@@ -31,3 +31,8 @@ jobs:
           cp Tools/FusionDisconnectSmoke.swift build/main.swift
           swiftc Fusion/FusionDisconnectBarrier.swift build/main.swift -o build/disconnect-test
           build/disconnect-test
+      - name: Verify Wi-Fi loss recovery across background suspension
+        run: |
+          cp Tools/FusionWiFiRecoverySmoke.swift build/main.swift
+          swiftc Fusion/FusionWiFiRecovery.swift build/main.swift -o build/wifi-recovery-test
+          build/wifi-recovery-test

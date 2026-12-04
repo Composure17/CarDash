@@ -1,0 +1,14 @@
+name: CarDash CarPlay reconnect fix
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/carplay-reconnect-fix.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verified-baseline-fix:
+    uses: ./.github/workflows/cardash-auto.yml
+    with:
+      pin_verified_baseline: true

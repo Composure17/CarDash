@@ -140,6 +140,7 @@ def prepare(carwithin, dash, destination):
         shutil.copy2(file, app / file.name)
     shutil.copy2(ROOT / "Fusion/FusionVehicleBinding.swift", destination / "Sources/TDSCarKitCore")
     shutil.copy2(ROOT / "Fusion/FusionDisconnectBarrier.swift", destination / "Sources/TDSCarKitCore")
+    shutil.copy2(ROOT / "Fusion/FusionWiFiRecovery.swift", destination / "Sources/TDSCarKitCore")
     integration_tests = destination / "Tests/FusionInteroperabilityTests"
     integration_tests.mkdir(parents=True)
     for file in (ROOT / "Fusion").glob("*Tests.swift"):
@@ -194,6 +195,34 @@ def prepare(carwithin, dash, destination):
     replace(receiver, "let ninebotVehicle = NinebotVehicleConnection(profileSuffix: ninebotVehicleProfileSuffix)", "let ninebotVehicle = FusionSession.shared.vehicle")
     replace(receiver, "@objc private func toggleReceiver() {", "@objc private func toggleReceiver() {\n        guard fusionModeActive else { return }")
     replace(receiver, "private func probeInstrumentAutoStart() {", "private func probeInstrumentAutoStart() {\n        guard fusionModeActive else { return }")
+    replace(receiver, "    private var instrumentAutoStartProbing = false", "    private var instrumentAutoStartProbing = false\n    private var fusionWiFiRecovery = FusionWiFiRecovery()")
+    replace(receiver, '''        wifiPathMonitor.pathUpdateHandler = { [weak self] _ in
+            DispatchQueue.main.async { self?.refreshNetworkAddresses() }
+        }''', '''        wifiPathMonitor.pathUpdateHandler = { [weak self] path in
+            // Capture the loss itself, not the address when a delayed UI block runs.
+            let available = path.status == .satisfied
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.fusionWiFiRecovery.observePath(available: available)
+                if !available { self.instrumentAutoStartGeneration = UUID() }
+                self.refreshNetworkAddresses()
+                self.probeInstrumentAutoStart()
+            }
+        }''')
+    replace(receiver, '''private func probeInstrumentAutoStart() {
+        guard fusionModeActive else { return }''', '''private func probeInstrumentAutoStart() {
+        guard fusionModeActive else { return }
+        if outputMode == .ninebot43,
+           fusionWiFiRecovery.consumeIfReady(
+               available: ReceiverConfiguration.wifiIPv4Address() != nil,
+               foreground: UIApplication.shared.applicationState == .active,
+               autoStartEnabled: instrumentAutoStartSwitch.isOn) {
+            // Rebuild both receiver and BLE intent only after a recorded network
+            // loss. A vehicle exit/manual stop on the same Wi-Fi stays respected.
+            if running || waitingForNetwork || requestedVehicleProjection { stop() }
+            instrumentAutoStartSuppressed = nil
+            log("仪表 Wi-Fi 断开后已恢复，重置旧会话并重新检测自动投屏")
+        }''')
     replace(receiver, "private func beginVehicleProjection() -> Bool {", "private func beginVehicleProjection() -> Bool {\n        guard fusionModeActive else { return false }")
     # Cross-mode handoff waits for the receiver queue and its Ninebot sender queue.
     declaration = "final class ReceiverViewController: UIViewController"

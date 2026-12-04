@@ -33,6 +33,8 @@
         check(sent[4].id == 65611 && sent[4].payload == Data([8,1]), "statistic accepts HU independently")
         check(sent[5].id == 65574, "idle module state")
         try s.receive(message(98343)); check(sent.count == 6, "duplicate statistic is idempotent")
+        try s.receive(message(98380))
+        check(s.authenticated, "pure HU ACK advances no-challenge v2 handshake")
         let initVideo = CarLifeProtoWriter().number(1,1280).number(2,720).number(3,0).data
         try s.receive(message(98311, initVideo))
         check(s.authenticated && sent.last?.id == 65544, "v2 no-challenge video negotiation")
@@ -43,10 +45,13 @@
         check(sent.last?.payload == Data([0,0,0,1,0x67,1,0,0,0,1,0x68,1,0,0,0,1,0x65,1]), "Annex B SPS/PPS/IDR golden")
         let a = newSession(); sent.removeAll()
         try a.receive(message(98305, version))
+        try a.receive(message(98343))
         try a.receive(message(98376, CarLifeProtoWriter().text(1,"2.0;nonce;ignored").data))
         check(sent.last?.id == 65609, "phone challenge response")
         let hash = Insecure.MD5.hash(data: Data("CARLIFEOpenXPlayRelay1nonce".utf8)).map { String(format:"%02x",$0) }.joined()
         check(try CarLifeProto(parsing: sent.last!.payload).text(1) == hash, "nonce stops at second semicolon")
+        try a.receive(message(98380))
+        check(!a.authenticated, "HU ACK cannot bypass pending phone verification")
         do { try a.receive(message(98311,initVideo)); check(false,"pending challenge must block video") } catch { check(true,"pending challenge rejected") }
         try a.receive(message(98378,Data([8,1]))); check(a.authenticated,"positive HU verification")
         try a.receive(message(98376,CarLifeProtoWriter().text(1,"2.0;new-challenge").data))
@@ -62,6 +67,18 @@
             let previous = newSession();sent.removeAll()
             try previous.receive(message(98305,CarLifeProtoWriter().number(1,Int64(major)).number(2,0).data))
             check(sent.count == 1 && sent[0].id == 65538, "existing profile version response preserved")
+            if major != 1 {
+                try previous.receive(message(98343))
+                check(sent.contains(where: { $0.id == 65611 }), "current profile acknowledges statistics")
+                try previous.receive(message(98380))
+                check(previous.authenticated, "current profile handles pure HU ACK without a challenge")
+                try previous.receive(message(98376,CarLifeProtoWriter().text(1,"2.0;reauth").data))
+                check(!previous.authenticated,"current profile new challenge invalidates readiness")
+                try previous.receive(message(98380))
+                check(!previous.authenticated,"current profile ACK cannot unlock pending challenge")
+                do { try previous.receive(message(98311,initVideo));check(false,"current pending verification unlocked video") } catch { check(true,"current pending verification blocks video") }
+                do { try previous.receive(message(98378,Data([8,0])));check(false,"current negative verification accepted") } catch { check(true,"current negative verification rejected") }
+            }
         }
         for challenge in ["1.0;rsa", "2.0;", "2.0;;nonce"] {
             do { _ = try CarLifeCrypto.authenticate(brand:"OpenXPlay",model:"Relay",sdk:"1",challenge:challenge);check(false,"unsupported challenge") } catch { check(true,"unsupported challenge rejected") }

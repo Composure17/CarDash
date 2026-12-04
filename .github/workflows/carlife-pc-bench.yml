@@ -29,17 +29,14 @@ jobs:
         run: |
           python3 -m venv build/pc/venv
           build/pc/venv/bin/python -m pip install 'protobuf>=5,<6'
-          build/pc/venv/bin/python Experiments/CarLifePCBench/run_bench.py --source build/pc/source/Sources --pc-root build/pc/carlife_pc_tool --output build/pc/bench
-      - name: Try isolated ACK-order candidate and replay regressions
+          build/pc/venv/bin/python Experiments/CarLifePCBench/run_bench.py --source build/pc/source/Sources --pc-root build/pc/carlife_pc_tool --output build/pc/bench --require-all
+      - name: Replay shipping session regressions
         run: |
-          python3 Experiments/CarLifePCBench/patch_candidate.py --source build/pc/source/Sources
           python3 Experiments/WiredCarLifeProbe/test_v2_session.py --source build/pc/source/Sources --output build/pc/regression
-          build/pc/venv/bin/python Experiments/CarLifePCBench/run_bench.py --source build/pc/source/Sources --pc-root build/pc/carlife_pc_tool --output build/pc/candidate --require-v2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: carlife-pc-bench-${{ github.run_number }}
           path: |
             build/pc/bench/result.json
-            build/pc/candidate/result.json
           if-no-files-found: warn

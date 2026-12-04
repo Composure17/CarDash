@@ -30,6 +30,17 @@ jobs:
         run: python3 Experiments/WiredCarLifeProbe/prepare_integrated.py --output build/hondaplay
       - name: Verify actual Honda v2 session
         run: python3 Experiments/WiredCarLifeProbe/test_v2_session.py --source build/hondaplay/Sources --output build/hondaplay-tests/v2
+      - uses: actions/checkout@v4
+        with:
+          repository: MeshHun/carlife_pc_tool
+          ref: 966b0e67bffc4bf105f3d2df2ec68155a87c725c
+          path: build/pc/carlife_pc_tool
+          persist-credentials: false
+      - name: Verify shipping session with independent PC head unit
+        run: |
+          python3 -m venv build/pc/venv
+          build/pc/venv/bin/python -m pip install 'protobuf>=5,<6'
+          build/pc/venv/bin/python Experiments/CarLifePCBench/run_bench.py --source build/hondaplay/Sources --pc-root build/pc/carlife_pc_tool --output build/hondaplay-pc-bench --require-all
       - name: Generate project and build iPhoneOS
         env:
           TDS_BUNDLE_IDENTIFIER: local.lok.hondaplay
@@ -38,7 +49,8 @@ jobs:
           xcodebuild -project build/hondaplay/Sources/TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/hondaplay/DerivedData -jobs 2 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" TDS_WIFI_NAME_DETECTION=YES build > build/hondaplay/ios-build.log 2>&1 || { tail -n 150 build/hondaplay/ios-build.log; exit 1; }
       - name: Package and verify build without authentication resources
         run: |
-          python3 Experiments/WiredCarLifeProbe/package_integrated.py --app build/hondaplay/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app --output build/hondaplay/artifacts/hondaplay-0.3.2-build-only.ipa
+          python3 Experiments/WiredCarLifeProbe/package_integrated.py --app build/hondaplay/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app --output build/hondaplay/artifacts/hondaplay-0.3.3-build-only.ipa --bench-result build/hondaplay-pc-bench/result.json
+          cp build/hondaplay-pc-bench/result.json build/hondaplay/artifacts/carlife-pc-bench-result.json
       - uses: actions/upload-artifact@v4
         with:
           name: hondaplay-${{ github.run_number }}-${{ github.run_attempt }}

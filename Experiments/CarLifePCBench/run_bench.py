@@ -108,6 +108,7 @@ if __name__ == '__main__':
     p.add_argument('--pc-root',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--require-v2',action='store_true')
+    p.add_argument('--require-all',action='store_true')
     a=p.parse_args()
     sys.path.insert(0,str(a.pc_root.resolve().parent))
     peer=build_peer(a.source,a.output)
@@ -115,3 +116,4 @@ if __name__ == '__main__':
     (a.output/'result.json').write_text(json.dumps(results,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     print(json.dumps(results,ensure_ascii=True))
     if a.require_v2 and not results[0]['connected']:sys.exit(1)
+    if a.require_all and not all(r['connected'] and not r['swift_errors'] for r in results):sys.exit(1)

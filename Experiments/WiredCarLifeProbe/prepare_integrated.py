@@ -81,11 +81,13 @@ extension ReceiverViewController {
     integrate_usb(source)
     from integrate_v2 import integrate_v2
     integrate_v2(source)
+    from integrate_ack import patch as integrate_ack
+    integrate_ack(source)
 
     info_path = app / "Info.plist"
     info = plistlib.loads(info_path.read_bytes())
     info.update(CFBundleDisplayName="hondaplay", CFBundleName="hondaplay",
-                CFBundleShortVersionString="0.3.2", CFBundleVersion="6", HondaPlayExperimental=True,
+                CFBundleShortVersionString="0.3.3", CFBundleVersion="7", HondaPlayExperimental=True,
                 UISupportedExternalAccessoryProtocols=["com.baidu.CarLifeVehicleProtocol"],
                 TDSWiFiNameDetection="YES")
     for key in ["NSBluetoothAlwaysUsageDescription", "NSCameraUsageDescription",
@@ -114,7 +116,7 @@ extension ReceiverViewController {
 
     print(json.dumps({"source": str(source), "bundle_id": "local.lok.hondaplay",
         "wifi_carlife": True, "wired": "experimental USB mux + reused CarLife handshake/video; unverified on vehicle", "auto_connect_policy": "remembered Wi-Fi; foreground",
-        "identity_bundled": False, "version": "0.3.2"}))
+        "identity_bundled": False, "version": "0.3.3"}))
     return source
 
 

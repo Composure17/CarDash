@@ -15,6 +15,9 @@ on:
     paths:
       - '.github/workflows/cardash-auto.yml'
       - 'config/automation.json'
+      - 'config/upstreams.json'
+      - 'Tools/**'
+      - 'Fusion/**'
   workflow_dispatch:
     inputs:
       retry_failed:

@@ -157,6 +157,9 @@ def prepare(carwithin, dash, destination):
         replace(app / "AppDelegate.swift", "let navigation = UINavigationController(rootViewController: controller)", "let navigation = UINavigationController(rootViewController: controller)\n        navigation.setNavigationBarHidden(true, animated: false)")
         replace(app / "AppDelegate.swift", "struct OpenCarWithinIntent:", "struct OpenCarDashIntent:")
         replace(app / "AppDelegate.swift", '"打开 CarWithin"', '"打开 CarDash"')
+        receiver_text = (app / "ReceiverViewController.swift").read_text(encoding="utf-8")
+        receiver_text = receiver_text.replace("打开 CarWithin", "打开 CarDash")
+        (app / "ReceiverViewController.swift").write_text(receiver_text, encoding="utf-8", newline="\n")
     else:
         replace(app / "AppDelegate.swift", "let navigation = UINavigationController(rootViewController: ReceiverViewController())", "let navigation = UINavigationController(rootViewController: FusionRootController())\n        navigation.setNavigationBarHidden(true, animated: false)")
     replace(app / "AppDelegate.swift", "import UIKit", "import UIKit\nimport Darwin")
@@ -468,7 +471,12 @@ local_package = add('fusion-package', 'isa = XCLocalSwiftPackageReference; relat
 dash_product = add('fusion-product', f'isa = XCSwiftPackageProductDependency; package = {local_package}; productName = NinebotDashCore;')
 dash_link = add('fusion-link', f'isa = PBXBuildFile; productRef = {dash_product};')''')
     replace(generator, "add('frameworks', 'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')", "add('frameworks', f'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({dash_link},); runOnlyForDeploymentPostprocessing = 0;')")
-    replace(generator, "buildRules = (); dependencies = ();", "buildRules = (); dependencies = (); packageProductDependencies = ({dash_product},);")
+    if "'widget-target'" in generator.read_text(encoding="utf-8"):
+        # 1.0.10 adds a widget target; its empty dependencies line is no longer
+        # the main app's line. Link NinebotDashCore to the app, not the widget.
+        replace(generator, 'dependencies = ({uid("widget-dependency")},);', 'dependencies = ({uid("widget-dependency")},); packageProductDependencies = ({dash_product},);')
+    else:
+        replace(generator, "buildRules = (); dependencies = ();", "buildRules = (); dependencies = (); packageProductDependencies = ({dash_product},);")
     replace(generator, "projectDirPath = \"\"; projectRoot = \"\"; targets =", "packageReferences = ({local_package},); projectDirPath = \"\"; projectRoot = \"\"; targets =")
     # Windows paths are accepted for local patch verification; Xcode generation runs on macOS.
     # Existing signing options are deliberately ignored for this fresh generated build.

@@ -20,7 +20,16 @@ jobs:
         run: |
           python3 Experiments/WiredCarLifeProbe/build.py --output build/wired-probe
           python3 Experiments/WiredCarLifeProbe/build.py --output build/wired-probe --simulator
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WiredCarLifeProbe-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            build/wired-probe/*.ipa
+            build/wired-probe/*.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Launch simulator and capture actual screen
+        timeout-minutes: 3
         run: |
           python3 - <<'PY'
           import json, os, subprocess
@@ -43,10 +52,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: WiredCarLifeProbe-${{ github.run_number }}-${{ github.run_attempt }}
+          name: WiredCarLifeProbe-screen-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
-            build/wired-probe/*.ipa
-            build/wired-probe/*.json
             build/wired-probe/*.png
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14

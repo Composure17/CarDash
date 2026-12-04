@@ -134,6 +134,7 @@ def prepare(carwithin, dash, destination):
             continue
         text = "// Unofficial fusion integration, modified 2026-12-02; see original notices below.\n" + file.read_text(encoding="utf-8")
         text = text.replace("BackgroundKeepAlive", "DashBackgroundKeepAlive")
+        text = text.replace("打开 NinebotDash", "打开 CarDash")
         filename = "DashBackgroundKeepAlive.swift" if file.name == "BackgroundKeepAlive.swift" else file.name
         (ui / filename).write_text(text, encoding="utf-8", newline="\n")
     for file in (ROOT / "Fusion/App").glob("*.swift"):
@@ -141,6 +142,7 @@ def prepare(carwithin, dash, destination):
     shutil.copy2(ROOT / "Fusion/FusionVehicleBinding.swift", destination / "Sources/TDSCarKitCore")
     shutil.copy2(ROOT / "Fusion/FusionDisconnectBarrier.swift", destination / "Sources/TDSCarKitCore")
     shutil.copy2(ROOT / "Fusion/FusionWiFiRecovery.swift", destination / "Sources/TDSCarKitCore")
+    shutil.copy2(ROOT / "Fusion/FusionProjectionCommands.swift", destination / "Sources/TDSCarKitCore")
     integration_tests = destination / "Tests/FusionInteroperabilityTests"
     integration_tests.mkdir(parents=True)
     for file in (ROOT / "Fusion").glob("*Tests.swift"):
@@ -148,7 +150,15 @@ def prepare(carwithin, dash, destination):
     manifest = destination / "Package.swift"
     replace(manifest, "    targets: [", "    dependencies: [.package(path: \"Vendor/NinebotDash\")],\n    targets: [\n        .testTarget(name: \"FusionInteroperabilityTests\", dependencies: [\"TDSCarKitCore\", .product(name: \"NinebotDashCore\", package: \"NinebotDash\")]),")
 
-    replace(app / "AppDelegate.swift", "let navigation = UINavigationController(rootViewController: ReceiverViewController())", "let navigation = UINavigationController(rootViewController: FusionRootController())\n        navigation.setNavigationBarHidden(true, animated: false)")
+    scene_lifecycle = "final class SceneDelegate" in (app / "AppDelegate.swift").read_text(encoding="utf-8")
+    if scene_lifecycle:
+        replace(app / "AppDelegate.swift", "private weak var receiverController: ReceiverViewController?", "private weak var receiverController: FusionRootController?")
+        replace(app / "AppDelegate.swift", "let controller = ReceiverViewController()", "let controller = FusionRootController()\n        controller.projectionURLHandler = { [weak controller] url in controller?.carPlayReceiverForFusion.handleProjectionURL(url) }")
+        replace(app / "AppDelegate.swift", "let navigation = UINavigationController(rootViewController: controller)", "let navigation = UINavigationController(rootViewController: controller)\n        navigation.setNavigationBarHidden(true, animated: false)")
+        replace(app / "AppDelegate.swift", "struct OpenCarWithinIntent:", "struct OpenCarDashIntent:")
+        replace(app / "AppDelegate.swift", '"打开 CarWithin"', '"打开 CarDash"')
+    else:
+        replace(app / "AppDelegate.swift", "let navigation = UINavigationController(rootViewController: ReceiverViewController())", "let navigation = UINavigationController(rootViewController: FusionRootController())\n        navigation.setNavigationBarHidden(true, animated: false)")
     replace(app / "AppDelegate.swift", "import UIKit", "import UIKit\nimport Darwin")
     replace(app / "AppDelegate.swift", "final class AppDelegate: UIResponder, UIApplicationDelegate {", "final class AppDelegate: UIResponder, UIApplicationDelegate {\n    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {\n        signal(SIGPIPE, SIG_IGN)\n        return true\n    }")
 
@@ -302,11 +312,12 @@ def prepare(carwithin, dash, destination):
         pipeline.update(appForeground: true)
         pipeline.setPaused(false)
         applyXiaohaScannerConfig()
-        if !isPreviewServerRunning { startPreviewServer() }
+        if fusionHTTPPreviewEnabled && !isPreviewServerRunning { startPreviewServer() }
+        evaluateDashboardWiFiAutoTrigger(reason: "进入主题仪表")
     }
 
     func stopForFusion() async -> Bool {
-        stopNinebotStreaming()
+        stopNinebotStreaming(recordManualStop: false)
         // Let the serial BLE queue submit the graceful TFT exit before disconnect.
         await bleClient.flushForFusion()
         bleClient.disconnect()
@@ -331,7 +342,14 @@ def prepare(carwithin, dash, destination):
     for function in ["startNinebotStreaming()", "connectBLE(disableDemoImmediately: Bool = true)", "startBLEScan()", "startPreviewServer()", "startExternalControllerScan()", "startBMSScan()", "connectBMS()", "connectExternalController(disableDemoImmediately: Bool = true)", "handleEnterForeground()", "handleEnterBackground()", "evaluateDashboardWiFiAutoTrigger(reason: String)"]:
         replace(controller, f"func {function} {{", f"func {function} {{\n        guard fusionModeActive else {{ return }}")
     replace(controller, "enabled: batterySettings.xiaohaEnabled,", "enabled: fusionModeActive && batterySettings.xiaohaEnabled,")
-    replace(controller, "        sensorProvider.start()\n        startPreviewServer()", "        if fusionModeActive { sensorProvider.start(); startPreviewServer() }")
+    new_power_policy = "private func syncBackgroundPowerState()" in controller.read_text(encoding="utf-8")
+    if new_power_policy:
+        replace(controller, "        sensorProvider.start()\n        if httpPreviewEnabled {\n            startPreviewServer()\n        }", "        if fusionModeActive {\n            sensorProvider.start()\n            if httpPreviewEnabled { startPreviewServer() }\n        }")
+        replace(controller, "    private func syncBackgroundPowerState() {", "    private func syncBackgroundPowerState() {\n        guard fusionModeActive else { pipeline.setPaused(true); return }")
+        replace(controller, "    func activateForFusion() {", "    private var fusionHTTPPreviewEnabled: Bool { httpPreviewEnabled }\n\n    func activateForFusion() {")
+    else:
+        replace(controller, "        sensorProvider.start()\n        startPreviewServer()", "        if fusionModeActive { sensorProvider.start(); startPreviewServer() }")
+        replace(controller, "    func activateForFusion() {", "    private var fusionHTTPPreviewEnabled: Bool { true }\n\n    func activateForFusion() {")
     # Retain profile/register settings, while credentials come only from the shared garage.
     replace(controller, "            bleCredentials = try credentialStore.loadCredentials()", "            // Vehicle credentials are supplied only by the shared confirmed-key bridge.")
     replace(controller, "            pairedBLECredentials = try credentialStore.loadPairedCredentials()", "            pairedBLECredentials = nil // No secondary vehicle-key source in CarDash.")
@@ -349,11 +367,13 @@ def prepare(carwithin, dash, destination):
     replace(controller, "if !dashboardModel.availableFpsOptions.contains(targetFps) {", "if !(dashboardModel == .fourThreeInch ? [5, 10] : dashboardModel.availableFpsOptions).contains(targetFps) {")
     replace(controller, "let fallbackFps = dashboardModel.availableFpsOptions.last ?? 30", "let fallbackFps = dashboardModel.recommendedFps")
     # Keep the inactive renderer dormant during lazy construction.
-    replace(controller, "        if inBackground {\n            pipeline.setPaused(true)", "        if inBackground || !fusionModeActive {\n            pipeline.setPaused(true)")
+    if not new_power_policy:
+        replace(controller, "        if inBackground {\n            pipeline.setPaused(true)", "        if inBackground || !fusionModeActive {\n            pipeline.setPaused(true)")
 
     ble_settings = ui / "BLESettingsView.swift"
-    replace(ble_settings, "                oneClickPairingSection\n", "")
-    replace(ble_settings, "                credentialsSection\n", '''                Section("共用车辆凭证") {
+    indent = "            " if new_power_policy else "                "
+    replace(ble_settings, indent + "oneClickPairingSection\n", "")
+    replace(ble_settings, indent + "credentialsSection\n", '''                Section("共用车辆凭证") {
                     Text(controller.hasValidBLECredentials
                         ? "已自动使用「连接车辆」中绑定的凭证，CarPlay 与主题仪表共用，无需粘贴密钥。"
                         : "请先关闭此页面，进入底部「连接车辆」完成一次绑定，再回到主题导航。")
@@ -414,7 +434,9 @@ def prepare(carwithin, dash, destination):
     # A distinct app identity retains upstream notices and ships both license texts.
     info_path = app / "Info.plist"
     info = plistlib.loads(info_path.read_bytes())
-    info.update(CFBundleDisplayName="CarDash", CFBundleName="CarDash", CFBundleShortVersionString=os.environ.get("CARDASH_VERSION", "1.3.0"), CFBundleVersion=os.environ.get("CARDASH_BUILD", "1001"))
+    info.update(CFBundleDisplayName="CarDash", CFBundleName="CarDash", CFBundleShortVersionString=os.environ.get("CARDASH_VERSION", "1.4.0"), CFBundleVersion=os.environ.get("CARDASH_BUILD", "1201"))
+    if scene_lifecycle:
+        info["CFBundleURLTypes"] = [{"CFBundleURLName": "local.lok.ridescreen.fusion.projection", "CFBundleURLSchemes": ["cardash"]}]
     for key, value in plistlib.loads((dash / "iOSApp/Info.plist").read_bytes()).items():
         if key.startswith("NSLocation") or key == "NSMotionUsageDescription":
             info[key] = value
@@ -458,6 +480,7 @@ dash_link = add('fusion-link', f'isa = PBXBuildFile; productRef = {dash_product}
     replace(app / "AppDelegate.swift", "signal(SIGPIPE, SIG_IGN)", '''signal(SIGPIPE, SIG_IGN)
         UserDefaults.standard.register(defaults: [
             "headUnitOutputV2": 7, "nd_dashboard_model": "4.3inch",
+            "experimentalInstrumentAutoStart": true,
             "nd_fps": 10, "nd_target_ip": "192.168.169.1", "nd_panel_appearance": "dark"
         ])''')
     if PATCH_ERRORS:

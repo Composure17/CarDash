@@ -9,6 +9,22 @@ final class FusionRootController: UITabBarController, UITabBarControllerDelegate
     private var dashboard: DashboardController?
     private var dashboardHost: UIViewController?
     private var transitioning = false
+    private var pendingProjectionURL: URL?
+    var projectionURLHandler: ((URL) -> Void)?
+    var carPlayReceiverForFusion: ReceiverViewController { receiver }
+
+    func handleProjectionURL(_ url: URL) {
+        guard let command = FusionProjectionCommand(url: url) else { return }
+        loadViewIfNeeded()
+        if selectedIndex == 0 && receiver.fusionModeActive && !transitioning {
+            projectionURLHandler?(command.receiverURL)
+        } else {
+            pendingProjectionURL = url
+            if !transitioning, let carplay = viewControllers?.first {
+                _ = tabBarController(self, shouldSelect: carplay)
+            }
+        }
+    }
     #if targetEnvironment(simulator)
     private var appliedScreenshotTab = false
     #endif
@@ -24,6 +40,11 @@ final class FusionRootController: UITabBarController, UITabBarControllerDelegate
         pairing.tabBarItem = UITabBarItem(title: "连接车辆", image: UIImage(systemName: "antenna.radiowaves.left.and.right"), tag: 2)
         viewControllers = [carplay, themes, pairing]
         tabBar.tintColor = .systemBlue
+        FusionProjectionRequestStore.shared.connect { [weak self] command in
+            guard let self else { return false }
+            self.handleProjectionURL(command.fusionURL)
+            return true
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -51,7 +72,14 @@ final class FusionRootController: UITabBarController, UITabBarControllerDelegate
         tabBar.isUserInteractionEnabled = false
         Task { [weak self] in
             guard let self else { return }
-            defer { self.transitioning = false; self.tabBar.isUserInteractionEnabled = true }
+            defer {
+                self.transitioning = false
+                self.tabBar.isUserInteractionEnabled = true
+                if let url = self.pendingProjectionURL {
+                    self.pendingProjectionURL = nil
+                    DispatchQueue.main.async { [weak self] in self?.handleProjectionURL(url) }
+                }
+            }
             self.receiver.fusionModeActive = false
             self.dashboard?.fusionModeActive = false
             await self.receiver.stopForFusion()
@@ -97,6 +125,7 @@ final class FusionRootController: UITabBarController, UITabBarControllerDelegate
     }
 
     private func showFailure(_ message: String) {
+        pendingProjectionURL = nil
         let alert = UIAlertController(title: "模式切换未完成", message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "好", style: .default))
         present(alert, animated: true)

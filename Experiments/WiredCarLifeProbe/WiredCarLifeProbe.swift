@@ -3,6 +3,8 @@
 import SwiftUI
 import UIKit
 import ExternalAccessory
+import AVFoundation
+import AVKit
 
 struct AccessoryRecord: Identifiable, Codable, Equatable {
     let id: Int
@@ -46,6 +48,10 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     @Published var wiredCarPlayState = "尚未启动有线 CarPlay"
     @Published var exportDocument: ShareDocument?
     @Published var exportError: String?
+    @Published var videoPreset: Int = UserDefaults.standard.integer(forKey: "hondaplay.wiredVideoPreset") {
+        didSet { UserDefaults.standard.set(videoPreset, forKey: "hondaplay.wiredVideoPreset") }
+    }
+    @Published private(set) var audioRoute = "正在读取"
 
     let declaredProtocols = Bundle.main.object(forInfoDictionaryKey:
         "UISupportedExternalAccessoryProtocols") as? [String] ?? []
@@ -55,7 +61,7 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     private var inputOpened = false
     private var outputOpened = false
     private var timer: Timer?
-    var onStartCarPlay: ((Int) -> String?)?
+    var onStartCarPlay: ((Int, Int) -> String?)?
     var onStopCarPlay: (() -> Void)?
     private var wiredAccessoryID: Int?
     private let formatter = ISO8601DateFormatter()
@@ -71,6 +77,11 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
             name: Notification.Name("hondaplay.wiredLog"), object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(wiredState(_:)),
             name: Notification.Name("hondaplay.wiredState"), object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(wiredFinished(_:)),
+            name: Notification.Name("hondaplay.wiredFinished"), object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(audioRouteChanged(_:)),
+            name: AVAudioSession.routeChangeNotification, object: nil)
+        updateAudioRoute()
         log("probe_started iOS=\(UIDevice.current.systemVersion)")
         log("declared_protocols=\(declaredProtocols.joined(separator: ","))")
         log("EA 可见性受 iOS 和配件认证限制；未发现设备不能证明车机不支持 USB。")
@@ -97,6 +108,19 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
         guard let message = note.object as? String else { return }
         wiredCarPlayState = message; log("wired_state: " + message)
     }
+    @objc private func wiredFinished(_ note: Notification) {
+        wiredCarPlayRequested = false; wiredAccessoryID = nil
+        wiredCarPlayState = note.object as? String ?? "有线画面源已停止"
+        log("wired_finished: " + wiredCarPlayState)
+    }
+    @objc private func audioRouteChanged(_ note: Notification) {
+        DispatchQueue.main.async { [weak self] in self?.updateAudioRoute() }
+    }
+    private func updateAudioRoute() {
+        audioRoute = AVAudioSession.sharedInstance().currentRoute.outputs
+            .map { "\($0.portName)（\($0.portType.rawValue)）" }.joined(separator: "、")
+        if wiredCarPlayRequested { log("audio_route: " + audioRoute) }
+    }
     func startCarPlay(id: Int) {
         guard !wiredCarPlayRequested else {
             log("wired_start_ignored reason=already_requested")
@@ -107,7 +131,9 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
         wiredAccessoryID = id; wiredCarPlayRequested = true
         wiredCarPlayState = "正在启动有线 CarPlay 实验"
         log("wired_start accessory_id=\(id); OpenXPlay USB mux; runtime_unverified")
-        if let error = start(id) {
+        updateAudioRoute()
+        log("wired_video_preset=\((HondaWiredVideoPreset(rawValue: videoPreset) ?? .fullHD).title)")
+        if let error = start(id, videoPreset) {
             wiredCarPlayRequested = false; wiredAccessoryID = nil
             wiredCarPlayState = error; log("wired_start_failed: " + error)
         }
@@ -320,7 +346,22 @@ struct ProbeView: View {
                 }
                 Section("本次测试") {
                     Text("停车后测试。先确认官方 CarLife 有线可用，再退出官方 App，拔线，打开本 App 后重新插线。")
-                    Text("为区分 USB 和蓝牙配件，可在系统设置中暂时关闭蓝牙和 Wi-Fi。本 App 无法直接识别配件的物理接口。")
+                    Text("保持手机连接已填写的 Wi-Fi，内部 CarPlay 使用这份网络配置；投屏数据通过 USB 发给车机。要使用原车蓝牙声音，请保持蓝牙开启。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("画面与声音") {
+                    Picker("有线分辨率", selection: $probe.videoPreset) {
+                        ForEach(HondaWiredVideoPreset.allCases) { preset in Text(preset.title).tag(preset.rawValue) }
+                    }.disabled(probe.wiredCarPlayRequested)
+                    Text("默认测试 1080P；上一轮车机上报 1920×720。停止后可切换对比，均使用 H.264、30 FPS。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    LabeledContent("当前声音路由", value: probe.audioRoute)
+                    HStack {
+                        Text("选择原车蓝牙输出")
+                        Spacer()
+                        HondaAudioRoutePicker().frame(width: 44, height: 36)
+                    }
+                    Text("先配对原车蓝牙，在系统声音输出中选择车辆，并把车机音源切到蓝牙音乐。若显示 USBAudio，声音当前走的是 USB。能否切换取决于 iOS 和车机；本版未实现 USB CarLife 音频转发。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 ForEach(probe.accessories) { accessory in
@@ -366,7 +407,7 @@ struct ProbeView: View {
                     if !probe.wiredCarPlayRequested {
                         LabeledContent("仅探测模式接收", value: "\(probe.receivedBytes) 字节")
                     }
-                    Text("CarPlay 画面在本机生成，经 USB CarLife 发送到车机。无需填写车机 Wi-Fi；声音暂沿用手机或车载蓝牙。USB 收发字节见下方日志。")
+                    Text("CarPlay 画面在本机生成，经 USB CarLife 发送到车机。内部画面源沿用「无线 CarPlay」页已保存的 Wi-Fi 配置；实际声音去向见上方路由。USB 收发字节见下方日志。")
                         .font(.footnote).foregroundStyle(.secondary)
                     if probe.sessionActive { Text("通道打开不等于 CarLife 或 CarPlay 已连接。") }
                     if probe.sessionActive {
@@ -396,6 +437,15 @@ struct ProbeView: View {
             }
         }
     }
+}
+
+struct HondaAudioRoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.prioritizesVideoDevices = false
+        return picker
+    }
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
 }
 
 struct ShareView: UIViewControllerRepresentable {

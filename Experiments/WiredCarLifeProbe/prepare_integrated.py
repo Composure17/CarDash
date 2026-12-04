@@ -25,7 +25,7 @@ def prepare(output, skip_icons=False):
     probe = (HERE / "WiredCarLifeProbe.swift").read_text(encoding="utf-8")
     probe = probe[:probe.index("@main\nstruct HondaPlayApp")]
     (app / "HondaWiredProbe.swift").write_text(probe, encoding="utf-8")
-    for name in ["HondaPlayRootController.swift", "HondaAutoConnectPolicy.swift"]:
+    for name in ["HondaPlayRootController.swift", "HondaAutoConnectPolicy.swift", "HondaWiredVideoPreset.swift"]:
         shutil.copy2(HERE / name, app / name)
 
     delegate = app / "AppDelegate.swift"
@@ -83,11 +83,13 @@ extension ReceiverViewController {
     integrate_v2(source)
     from integrate_ack import patch as integrate_ack
     integrate_ack(source)
+    from integrate_source import integrate_source
+    integrate_source(source)
 
     info_path = app / "Info.plist"
     info = plistlib.loads(info_path.read_bytes())
     info.update(CFBundleDisplayName="hondaplay", CFBundleName="hondaplay",
-                CFBundleShortVersionString="0.3.3", CFBundleVersion="7", HondaPlayExperimental=True,
+                CFBundleShortVersionString="0.3.4", CFBundleVersion="8", HondaPlayExperimental=True,
                 UISupportedExternalAccessoryProtocols=["com.baidu.CarLifeVehicleProtocol"],
                 TDSWiFiNameDetection="YES")
     for key in ["NSBluetoothAlwaysUsageDescription", "NSCameraUsageDescription",
@@ -116,7 +118,7 @@ extension ReceiverViewController {
 
     print(json.dumps({"source": str(source), "bundle_id": "local.lok.hondaplay",
         "wifi_carlife": True, "wired": "experimental USB mux + reused CarLife handshake/video; unverified on vehicle", "auto_connect_policy": "remembered Wi-Fi; foreground",
-        "identity_bundled": False, "version": "0.3.3"}))
+        "identity_bundled": False, "version": "0.3.4"}))
     return source
 
 

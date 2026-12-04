@@ -30,6 +30,8 @@ jobs:
         run: python3 Experiments/WiredCarLifeProbe/prepare_integrated.py --output build/hondaplay
       - name: Verify actual Honda v2 session
         run: python3 Experiments/WiredCarLifeProbe/test_v2_session.py --source build/hondaplay/Sources --output build/hondaplay-tests/v2
+      - name: Verify actual source session Wi-Fi parameters and video presets
+        run: python3 Experiments/WiredCarLifeProbe/test_source_session.py --source build/hondaplay/Sources
       - uses: actions/checkout@v4
         with:
           repository: MeshHun/carlife_pc_tool
@@ -49,7 +51,7 @@ jobs:
           xcodebuild -project build/hondaplay/Sources/TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/hondaplay/DerivedData -jobs 2 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" TDS_WIFI_NAME_DETECTION=YES build > build/hondaplay/ios-build.log 2>&1 || { tail -n 150 build/hondaplay/ios-build.log; exit 1; }
       - name: Package and verify build without authentication resources
         run: |
-          python3 Experiments/WiredCarLifeProbe/package_integrated.py --app build/hondaplay/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app --output build/hondaplay/artifacts/hondaplay-0.3.3-build-only.ipa --bench-result build/hondaplay-pc-bench/result.json
+          python3 Experiments/WiredCarLifeProbe/package_integrated.py --app build/hondaplay/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app --output build/hondaplay/artifacts/hondaplay-0.3.4-build-only.ipa --bench-result build/hondaplay-pc-bench/result.json
           cp build/hondaplay-pc-bench/result.json build/hondaplay/artifacts/carlife-pc-bench-result.json
       - uses: actions/upload-artifact@v4
         with:

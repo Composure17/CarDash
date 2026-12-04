@@ -22,14 +22,17 @@ def package(app, output, bench_result):
     info = details["info"]
     assert info["CFBundleIdentifier"] == "local.lok.hondaplay"
     assert info["CFBundleDisplayName"] == "hondaplay"
-    assert info["CFBundleShortVersionString"] == "0.3.3"
+    assert info["CFBundleShortVersionString"] == "0.3.4"
     assert info["HondaPlayExperimental"] is True
     assert info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"] == "AppIcon"
     with zipfile.ZipFile(output) as archive:
         names = archive.namelist()
         assert details["prefix"] + "Assets.car" in names
         assert not any(details["prefix"] + name in names for name in ("private.x963", "certificate.p7b", "leaf.cer"))
-    report.update(app_name="hondaplay", version="0.3.3", icon="black Honda H on white",
+    report.update(app_name="hondaplay", version="0.3.4", icon="black Honda H on white",
+        wired_video_presets=[[1920, 1080], [1920, 720], [1280, 720]],
+        wired_default_video=[1920, 1080, 30], source_wifi_descriptor=True,
+        usb_carlife_audio_implemented=False, audio_route_picker=True,
         wifi_carlife_implemented=True, wired_carlife="experimental USB mux; reused CarWithin handshake/video/touch; vehicle unverified",
         auto_connect="remembered Wi-Fi; active app; subnet fallback when SSID unavailable",
         real_vehicle_tested=False, runtime_tested=False, policy_smoke_checks=20,

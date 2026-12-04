@@ -204,9 +204,9 @@ final class HondaPlayRootController: UITabBarController, UITabBarControllerDeleg
         receiver.title = "hondaplay"
         let wireless = UINavigationController(rootViewController: receiver)
         wireless.tabBarItem = UITabBarItem(title: "无线 CarPlay", image: UIImage(systemName: "wifi"), tag: 0)
-        wiredProbe.onStartCarPlay = { [weak self] id in
+        wiredProbe.onStartCarPlay = { [weak self] id, preset in
             guard let self else { return "页面已关闭" }
-            return self.receiver.hondaStartWiredCarPlay(accessoryID: id)
+            return self.receiver.hondaStartWiredCarPlay(accessoryID: id, videoPreset: preset)
         }
         wiredProbe.onStopCarPlay = { [weak self] in self?.receiver.hondaStopWiredCarPlay() }
         let wired = UIHostingController(rootView: ProbeView(probe: wiredProbe))

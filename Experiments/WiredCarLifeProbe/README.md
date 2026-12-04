@@ -1,4 +1,9 @@
-# hondaplay 0.3.0
+# hondaplay 0.3.1
+
+0.3.1 修复有线启动按钮与同一列表行的通道探测按钮可能同时触发的问题。
+两个入口分行，探测收进高级诊断并使用独立按钮样式；投屏已请求时，探测方法也会拒绝执行，
+重复启动不会重置现有会话。用户 0.3.0 报告保留下来的 28 次启动均在 0～1 秒内
+被 `switch_to_probe` 停止，没有进入 USB 帧或分辨率协商，不能据此判断车机兼容性。
 
 iPhone 直接连接本田车机的实验应用，Bundle ID 为 `local.lok.hondaplay`。桌面及应用内使用白底黑色本田 H 图标。
 
@@ -30,7 +35,7 @@ https://github.com/alexis-cnstntnpls/BR551-mmi-firmware/blob/main/spsdk_fs/etc/a
 
 `prepare_integrated.py` 只修改隔离副本，不修改 Vendor/CarWithin。`HondaPolicySmoke.swift` 验证 20 个网络匹配、首次启动、防重复、手动停止和重连场景。
 
-云端生成的 `hondaplay-0.3.0-build-only.ipa` 不含配件认证资源。`finish_local.py` 在本机从 SHA-256 固定、此前已验证的完整 CarDash IPA 复制上游公开认证资源，验证归档和可执行文件不变，再输出完整未签名安装包。这些资源不会写入临时传输日志。
+云端生成的 `hondaplay-0.3.1-build-only.ipa` 不含配件认证资源。`finish_local.py` 在本机从 SHA-256 固定、此前已验证的完整 CarDash IPA 复制上游公开认证资源，验证归档和可执行文件不变，再输出完整未签名安装包。这些资源不会写入临时传输日志。
 
 最终 IPA 仍需自行签名。编译、归档和策略检查不能代替真实 iPhone、Apple 认证或车机兼容性验证。
 

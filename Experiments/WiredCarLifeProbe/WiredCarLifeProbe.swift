@@ -98,8 +98,11 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
         wiredCarPlayState = message; log("wired_state: " + message)
     }
     func startCarPlay(id: Int) {
+        guard !wiredCarPlayRequested else {
+            log("wired_start_ignored reason=already_requested")
+            return
+        }
         guard let start = onStartCarPlay else { return }
-        stopCarPlay(reason: "new_start")
         closeSession(reason: "switch_to_wired_carlife")
         wiredAccessoryID = id; wiredCarPlayRequested = true
         wiredCarPlayState = "正在启动有线 CarPlay 实验"
@@ -148,7 +151,11 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     }
 
     func openSession(id: Int, protocolName: String) {
-        stopCarPlay(reason: "switch_to_probe")
+        // UI disablement alone is insufficient: a stale/coalesced List action may still fire.
+        guard !wiredCarPlayRequested else {
+            log("probe_open_ignored reason=wired_carlife_active; stop_projection_first")
+            return
+        }
         closeSession(reason: "new_attempt")
         guard declaredProtocols.contains(protocolName) else {
             status = "需要把实际协议名加入安装包后重新编译"
@@ -209,7 +216,7 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
             if inputOpened && outputOpened {
                 sessionActive = true
                 status = "配件通道已打开；尚未验证 CarLife"
-                log("ea_streams_open; CarLife 握手和 CarPlay 投屏尚未实现。")
+                log("ea_streams_open; probe_mode_only; 此探测模式不进行 CarLife 握手或投屏。")
             }
         case .hasBytesAvailable:
             guard let input = aStream as? InputStream else { return }
@@ -304,7 +311,7 @@ struct ProbeView: View {
                     }.padding(.vertical, 6)
                 }
                 Section("有线连接检查") {
-                    Text(probe.status).font(.headline)
+                    Text(probe.wiredCarPlayRequested ? probe.wiredCarPlayState : probe.status).font(.headline)
                     Text("先插线并打开车机 CarLife，再点击配件下方的“开始有线 CarPlay”。当前是实车验证版，尚未确认雅阁能显示画面。")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("刷新配件") { probe.refresh() }
@@ -325,14 +332,23 @@ struct ProbeView: View {
                             Text("iOS 尚未提供可用协议，不能据此判定车机不支持。")
                         }
                         ForEach(accessory.protocols, id: \.self) { name in
-                            VStack(alignment: .leading, spacing: 8) {
+                            Group {
                                 Text(name).font(.caption).textSelection(.enabled)
                                 if probe.declaredProtocols.contains(name) {
                                     if probe.onStartCarPlay != nil {
                                         Button("开始有线 CarPlay（实验）") { probe.startCarPlay(id: accessory.id) }
+                                            .buttonStyle(.borderless)
+                                            .accessibilityIdentifier("honda.wired.start")
                                             .disabled(probe.wiredCarPlayRequested)
                                     }
-                                    Button("尝试打开此协议通道") { probe.openSession(id: accessory.id, protocolName: name) }
+                                    DisclosureGroup("高级诊断（不投屏）") {
+                                        Button("仅探测配件通道") { probe.openSession(id: accessory.id, protocolName: name) }
+                                            .buttonStyle(.borderless)
+                                            .accessibilityIdentifier("honda.wired.probe")
+                                            .disabled(probe.wiredCarPlayRequested)
+                                        Text("仅在停止有线 CarPlay 后使用。探测模式只检查通道，不发送投屏画面。")
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
                                 } else {
                                     Text("需在下一版安装包声明此协议后再测试。")
                                         .font(.footnote).foregroundStyle(.secondary)
@@ -343,12 +359,19 @@ struct ProbeView: View {
                 }
                 Section("会话") {
                     Text(probe.wiredCarPlayState)
-                    Button("停止有线 CarPlay") { probe.stopCarPlay() }.disabled(!probe.wiredCarPlayRequested)
-                    LabeledContent("仅探测模式接收", value: "\(probe.receivedBytes) 字节")
+                    Button("停止有线 CarPlay") { probe.stopCarPlay() }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("honda.wired.stop")
+                        .disabled(!probe.wiredCarPlayRequested)
+                    if !probe.wiredCarPlayRequested {
+                        LabeledContent("仅探测模式接收", value: "\(probe.receivedBytes) 字节")
+                    }
                     Text("CarPlay 画面在本机生成，经 USB CarLife 发送到车机。无需填写车机 Wi-Fi；声音暂沿用手机或车载蓝牙。USB 收发字节见下方日志。")
                         .font(.footnote).foregroundStyle(.secondary)
                     if probe.sessionActive { Text("通道打开不等于 CarLife 或 CarPlay 已连接。") }
-                    Button("关闭会话") { probe.closeSession() }
+                    if probe.sessionActive {
+                        Button("关闭探测通道") { probe.closeSession() }.buttonStyle(.borderless)
+                    }
                 }
                 Section("安装包声明的协议") {
                     ForEach(probe.declaredProtocols, id: \.self) { Text($0).font(.caption).textSelection(.enabled) }

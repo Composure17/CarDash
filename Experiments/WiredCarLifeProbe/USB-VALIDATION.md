@@ -1,4 +1,7 @@
-# hondaplay 0.3.0 有线实车验证
+# hondaplay 0.3.1 有线实车验证
+
+0.3.1 将投屏和探测入口分行，并禁止探测打断投屏。0.3.0 报告的 28 次启动
+都在 0～1 秒内被 `switch_to_probe` 关闭，USB 收发和车机分辨率尚未得到验证。
 
 0.2.0 雅阁报告已确认：DISPLAY AUDIO / CV-FH1BC0AD 提供
 `com.baidu.CarLifeVehicleProtocol`，普通 EASession 两个流均打开，收到 60 字节。
@@ -13,7 +16,8 @@
 
 1. 停车测试，退出官方 CarLife 和其他投屏 App。
 2. 打开 hondaplay 的“有线 CarPlay”，插入原来官方 CarLife 可用的数据线，打开车机 CarLife。
-3. 看到 DISPLAY AUDIO 后点击“开始有线 CarPlay（实验）”，不要再点“尝试打开此协议通道”。
+3. 看到 DISPLAY AUDIO 后点击“开始有线 CarPlay（实验）”，保持在当前页面。
+   “高级诊断（不投屏）”仅供停止投屏后检查通道使用。
 4. 无需填写或连接车机 Wi-Fi。本机 CarPlay 实验使用 127.0.0.1，不发送 Wi-Fi 入网信息。
    这个回环路径能否被当前 iOS 接受，仍需真机验证。可先保留手机原有网络设置。
 5. 保持页面在前台观察约 30 秒；声音暂由手机或车载蓝牙处理。

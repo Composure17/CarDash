@@ -28,7 +28,7 @@ permissions:
   contents: read
 concurrency:
   group: ${{ inputs.pin_verified_baseline && 'cardash-wifi-reconnect-fix' || 'cardash-upstream-sync' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   detect:
     runs-on: ubuntu-latest

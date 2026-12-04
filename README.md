@@ -47,3 +47,7 @@ bash Tools/build_fusion.sh
 本项目与两位原作者、九号、Segway、高德或 Apple 无隶属或背书关系。
 
 Release 标签用于记录发布时的 main；实际编译提交和上游版本以 candidate.json、源码包内 SOURCE-LOCK.json 及发布说明为准。编译在 macOS 完成，完整打包和独立复核在 Linux 完成，保留全部认证资源校验。
+
+## 1.3.1 重连修复版
+
+[CarDash 1.3.1 build1101](https://github.com/Composure17/CarDash/releases/tag/cardash-auto-019a2c6eeae27b84) 保持 CarWithin 1.0.9 + NinebotDash 1.6.4，修复后台错过 Wi-Fi 断连后，回到同一地址仍保留旧停止状态的路径。启用“仪表自动启动”后，确认断网并重新连接时会重建旧会话；同一次连续 Wi-Fi 连接中的手动停止仍然有效。编译及回归通过，MZ130 实车恢复效果待复测。新版上游 1.0.10 / 1.6.5 尚未包含在这份修复版内。

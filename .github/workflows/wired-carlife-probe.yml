@@ -22,6 +22,10 @@ jobs:
           mkdir -p build/hondaplay-tests
           swiftc -parse-as-library Experiments/WiredCarLifeProbe/HondaAutoConnectPolicy.swift Experiments/WiredCarLifeProbe/HondaPolicySmoke.swift -o build/hondaplay-tests/policy
           build/hondaplay-tests/policy
+      - name: Verify USB framing and partial writes
+        run: |
+          swiftc -parse-as-library Experiments/WiredCarLifeProbe/HondaUSBFraming.swift Experiments/WiredCarLifeProbe/HondaUSBSmoke.swift -o build/hondaplay-tests/usb
+          build/hondaplay-tests/usb
       - name: Prepare hondaplay with CarWithin wireless and wired probe
         run: python3 Experiments/WiredCarLifeProbe/prepare_integrated.py --output build/hondaplay
       - name: Generate project and build iPhoneOS
@@ -32,7 +36,7 @@ jobs:
           xcodebuild -project build/hondaplay/Sources/TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/hondaplay/DerivedData -jobs 2 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" TDS_WIFI_NAME_DETECTION=YES build > build/hondaplay/ios-build.log 2>&1 || { tail -n 150 build/hondaplay/ios-build.log; exit 1; }
       - name: Package and verify build without authentication resources
         run: |
-          python3 Experiments/WiredCarLifeProbe/package_integrated.py --app build/hondaplay/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app --output build/hondaplay/artifacts/hondaplay-0.2.0-build-only.ipa
+          python3 Experiments/WiredCarLifeProbe/package_integrated.py --app build/hondaplay/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app --output build/hondaplay/artifacts/hondaplay-0.3.0-build-only.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: hondaplay-${{ github.run_number }}-${{ github.run_attempt }}

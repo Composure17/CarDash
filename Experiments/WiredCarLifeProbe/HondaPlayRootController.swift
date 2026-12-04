@@ -13,6 +13,7 @@ final class HondaAutoConnectModel: NSObject, ObservableObject {
     @Published private(set) var status = "首次请手动连接成功，再记住车机 Wi-Fi"
     @Published private(set) var networkDescription = "正在检查 Wi-Fi"
     var wirelessTabActive = true
+    var wiredTabActive = false
     private weak var receiver: ReceiverViewController?
     private let monitor = NWPathMonitor(requiredInterfaceType: .wifi)
     private var policy = HondaAutoConnectPolicy()
@@ -80,6 +81,7 @@ final class HondaAutoConnectModel: NSObject, ObservableObject {
     func refresh() {
         // Idle apps cannot promise an iOS background wake. Do not launch CarPlay while suspended.
         guard UIApplication.shared.applicationState == .active, !fetching else { return }
+        guard !wiredTabActive else { return }
         guard let network = Self.currentNetwork(), monitor.currentPath.status == .satisfied else {
             _ = policy.shouldStart(binding: binding, current: nil, enabled: enabled,
                 active: false, running: false, ready: false)
@@ -192,6 +194,7 @@ struct HondaAutoConnectView: View {
 
 final class HondaPlayRootController: UITabBarController, UITabBarControllerDelegate {
     private let receiver = ReceiverViewController()
+    private let wiredProbe = WiredProbe()
     private var autoConnect: HondaAutoConnectModel!
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -201,15 +204,25 @@ final class HondaPlayRootController: UITabBarController, UITabBarControllerDeleg
         receiver.title = "hondaplay"
         let wireless = UINavigationController(rootViewController: receiver)
         wireless.tabBarItem = UITabBarItem(title: "无线 CarPlay", image: UIImage(systemName: "wifi"), tag: 0)
-        let wired = UIHostingController(rootView: ProbeView())
-        wired.tabBarItem = UITabBarItem(title: "有线探测", image: UIImage(systemName: "cable.connector"), tag: 1)
+        wiredProbe.onStartCarPlay = { [weak self] id in
+            guard let self else { return "页面已关闭" }
+            return self.receiver.hondaStartWiredCarPlay(accessoryID: id)
+        }
+        wiredProbe.onStopCarPlay = { [weak self] in self?.receiver.hondaStopWiredCarPlay() }
+        let wired = UIHostingController(rootView: ProbeView(probe: wiredProbe))
+        wired.tabBarItem = UITabBarItem(title: "有线 CarPlay", image: UIImage(systemName: "cable.connector"), tag: 1)
         let settings = UIHostingController(rootView: HondaAutoConnectView(model: autoConnect))
         settings.tabBarItem = UITabBarItem(title: "自动连接", image: UIImage(systemName: "arrow.triangle.2.circlepath"), tag: 2)
         viewControllers = [wireless, wired, settings]
     }
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
         autoConnect.wirelessTabActive = selectedIndex == 0
-        if selectedIndex == 1 { autoConnect.pauseForWiredProbe() }
+        if selectedIndex == 1, !autoConnect.wiredTabActive { autoConnect.pauseForWiredProbe() }
+        autoConnect.wiredTabActive = selectedIndex == 1
+        if selectedIndex != 1 {
+            wiredProbe.stopCarPlay(reason: "tab_changed")
+            wiredProbe.closeSession(reason: "tab_changed")
+        }
         if selectedIndex == 0 { autoConnect.refresh() }
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// First-stage investigation of iPhone -> USB CarLife. Not a CarPlay sender.
+// EA diagnostics and experimental iPhone CarPlay -> USB CarLife controls.
 import SwiftUI
 import UIKit
 import ExternalAccessory
@@ -42,6 +42,8 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     @Published var status = "等待插入数据线"
     @Published var receivedBytes = 0
     @Published var sessionActive = false
+    @Published var wiredCarPlayRequested = false
+    @Published var wiredCarPlayState = "尚未启动有线 CarPlay"
     @Published var exportDocument: ShareDocument?
     @Published var exportError: String?
 
@@ -53,6 +55,9 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     private var inputOpened = false
     private var outputOpened = false
     private var timer: Timer?
+    var onStartCarPlay: ((Int) -> String?)?
+    var onStopCarPlay: (() -> Void)?
+    private var wiredAccessoryID: Int?
     private let formatter = ISO8601DateFormatter()
 
     override init() {
@@ -62,6 +67,10 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(accessoryChanged(_:)),
             name: .EAAccessoryDidDisconnect, object: nil)
         EAAccessoryManager.shared().registerForLocalNotifications()
+        NotificationCenter.default.addObserver(self, selector: #selector(wiredLog(_:)),
+            name: Notification.Name("hondaplay.wiredLog"), object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(wiredState(_:)),
+            name: Notification.Name("hondaplay.wiredState"), object: nil)
         log("probe_started iOS=\(UIDevice.current.systemVersion)")
         log("declared_protocols=\(declaredProtocols.joined(separator: ","))")
         log("EA 可见性受 iOS 和配件认证限制；未发现设备不能证明车机不支持 USB。")
@@ -78,6 +87,34 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
 
     @objc private func accessoryChanged(_ note: Notification) {
         refresh(reason: note.name == .EAAccessoryDidConnect ? "attached" : "detached")
+    }
+
+    @objc private func wiredLog(_ note: Notification) {
+        guard let message = note.object as? String else { return }
+        log("wired: " + message)
+    }
+    @objc private func wiredState(_ note: Notification) {
+        guard let message = note.object as? String else { return }
+        wiredCarPlayState = message; log("wired_state: " + message)
+    }
+    func startCarPlay(id: Int) {
+        guard let start = onStartCarPlay else { return }
+        stopCarPlay(reason: "new_start")
+        closeSession(reason: "switch_to_wired_carlife")
+        wiredAccessoryID = id; wiredCarPlayRequested = true
+        wiredCarPlayState = "正在启动有线 CarPlay 实验"
+        log("wired_start accessory_id=\(id); OpenXPlay USB mux; runtime_unverified")
+        if let error = start(id) {
+            wiredCarPlayRequested = false; wiredAccessoryID = nil
+            wiredCarPlayState = error; log("wired_start_failed: " + error)
+        }
+    }
+    func stopCarPlay(reason: String = "manual") {
+        guard wiredCarPlayRequested else { return }
+        onStopCarPlay?()
+        wiredCarPlayRequested = false; wiredAccessoryID = nil
+        wiredCarPlayState = "有线 CarPlay 已停止"
+        log("wired_stopped reason=\(reason)")
     }
 
     func refresh(reason: String = "manual") {
@@ -97,6 +134,9 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
         if let id = sessionID, !records.contains(where: { $0.id == id && $0.connected }) {
             closeSession(reason: "accessory_disconnected")
         }
+        if let id = wiredAccessoryID, !records.contains(where: { $0.id == id && $0.connected }) {
+            stopCarPlay(reason: "accessory_disconnected")
+        }
         if session == nil {
             status = records.isEmpty ? "当前 App 未发现可用配件" : "发现配件，尚未建立会话"
         }
@@ -108,6 +148,7 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     }
 
     func openSession(id: Int, protocolName: String) {
+        stopCarPlay(reason: "switch_to_probe")
         closeSession(reason: "new_attempt")
         guard declaredProtocols.contains(protocolName) else {
             status = "需要把实际协议名加入安装包后重新编译"
@@ -199,8 +240,8 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
 
     func export() {
         struct Report: Encodable {
-            let schema = 1
-            let stage = "EA transport probe only; no CarLife handshake or CarPlay video"
+            let schema = 2
+            let stage = "Experimental USB CarLife + same-device CarPlay; vehicle video success must be verified from logs and screen"
             let transport = "ExternalAccessory does not establish whether the physical link is USB or Bluetooth"
             let limitations = "An empty inventory or failed EASession is inconclusive. Native transport, protocol declarations, authentication, app matching and OS behavior require separate checks."
             let generatedAt: String
@@ -211,6 +252,8 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
             let status: String
             let activeProtocol: String?
             let receivedBytes: Int
+            let wiredCarPlayRequested: Bool
+            let wiredCarPlayState: String
             let events: [ProbeEvent]
         }
         log("report_exported")
@@ -218,7 +261,8 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
             ios: UIDevice.current.systemVersion,
             appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown",
             declaredProtocols: declaredProtocols, accessories: accessories, status: status,
-            activeProtocol: activeProtocol, receivedBytes: receivedBytes, events: events)
+            activeProtocol: activeProtocol, receivedBytes: receivedBytes,
+            wiredCarPlayRequested: wiredCarPlayRequested, wiredCarPlayState: wiredCarPlayState, events: events)
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -234,13 +278,15 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
 
     private func log(_ message: String) {
         events.append(ProbeEvent(time: formatter.string(from: Date()), message: message))
-        if events.count > 300 { events.removeFirst(events.count - 300) }
+        if events.count > 500 { events.removeFirst(events.count - 500) }
     }
 }
 
 struct ProbeView: View {
-    @StateObject private var probe = WiredProbe()
+    @StateObject private var probe: WiredProbe
     @Environment(\.scenePhase) private var phase
+
+    init(probe: WiredProbe = WiredProbe()) { _probe = StateObject(wrappedValue: probe) }
 
     var body: some View {
         NavigationStack {
@@ -252,14 +298,14 @@ struct ProbeView: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 5) {
                             Text("hondaplay").font(.title2.bold())
-                            Text("有线 CarPlay · 通道探测")
+                            Text("有线 CarPlay · 实验连接")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
                 }
                 Section("有线连接检查") {
                     Text(probe.status).font(.headline)
-                    Text("第一阶段检查 iPhone 能否访问车机配件通道，本版不会显示 CarPlay。")
+                    Text("先插线并打开车机 CarLife，再点击配件下方的“开始有线 CarPlay”。当前是实车验证版，尚未确认雅阁能显示画面。")
                         .font(.footnote).foregroundStyle(.secondary)
                     Button("刷新配件") { probe.refresh() }
                     Button("标记：尚未插线") { probe.mark("cable_unplugged") }
@@ -282,6 +328,10 @@ struct ProbeView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(name).font(.caption).textSelection(.enabled)
                                 if probe.declaredProtocols.contains(name) {
+                                    if probe.onStartCarPlay != nil {
+                                        Button("开始有线 CarPlay（实验）") { probe.startCarPlay(id: accessory.id) }
+                                            .disabled(probe.wiredCarPlayRequested)
+                                    }
                                     Button("尝试打开此协议通道") { probe.openSession(id: accessory.id, protocolName: name) }
                                 } else {
                                     Text("需在下一版安装包声明此协议后再测试。")
@@ -292,13 +342,17 @@ struct ProbeView: View {
                     }
                 }
                 Section("会话") {
-                    LabeledContent("已接收数据", value: "\(probe.receivedBytes) 字节")
+                    Text(probe.wiredCarPlayState)
+                    Button("停止有线 CarPlay") { probe.stopCarPlay() }.disabled(!probe.wiredCarPlayRequested)
+                    LabeledContent("仅探测模式接收", value: "\(probe.receivedBytes) 字节")
+                    Text("CarPlay 画面在本机生成，经 USB CarLife 发送到车机。无需填写车机 Wi-Fi；声音暂沿用手机或车载蓝牙。USB 收发字节见下方日志。")
+                        .font(.footnote).foregroundStyle(.secondary)
                     if probe.sessionActive { Text("通道打开不等于 CarLife 或 CarPlay 已连接。") }
                     Button("关闭会话") { probe.closeSession() }
                 }
                 Section("安装包声明的协议") {
                     ForEach(probe.declaredProtocols, id: \.self) { Text($0).font(.caption).textSelection(.enabled) }
-                    Text("协议名来自公开的其他车机配置，尚未确认适用于本田。")
+                    Text("上一版雅阁实测已发现此协议并打开双向通道；本版继续验证 CarLife 握手和视频。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("日志") {

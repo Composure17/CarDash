@@ -158,7 +158,7 @@ def prepare(carwithin, dash, destination):
         replace(app / "AppDelegate.swift", "struct OpenCarWithinIntent:", "struct OpenCarDashIntent:")
         replace(app / "AppDelegate.swift", '"打开 CarWithin"', '"打开 CarDash"')
         receiver_text = (app / "ReceiverViewController.swift").read_text(encoding="utf-8")
-        receiver_text = receiver_text.replace("打开 CarWithin", "打开 CarDash")
+        receiver_text = receiver_text.replace("打开 CarWithin", "启动 CarDash 投屏")
         (app / "ReceiverViewController.swift").write_text(receiver_text, encoding="utf-8", newline="\n")
     else:
         replace(app / "AppDelegate.swift", "let navigation = UINavigationController(rootViewController: ReceiverViewController())", "let navigation = UINavigationController(rootViewController: FusionRootController())\n        navigation.setNavigationBarHidden(true, animated: false)")
@@ -253,7 +253,12 @@ def prepare(carwithin, dash, destination):
     var fusionModeActive = true
     func stopForFusion() async {
         loadViewIfNeeded()
+        let previousSuppression = instrumentAutoStartSuppressed
+        let wasActive = running || waitingForNetwork
         stop()
+        // Switching fusion tabs is not a user pressing Stop. Preserve a real
+        // manual stop, but do not create a stop marker merely by visiting Pairing.
+        instrumentAutoStartSuppressed = wasActive ? nil : previousSuppression
         await receiver.stopForFusion()
         await withCheckedContinuation { continuation in
             pictureInPicture.stop { [weak self] in

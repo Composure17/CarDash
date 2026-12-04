@@ -25,6 +25,8 @@ def integrate_v2(source):
     s = once(s, "            profile = selected", '''            try require(major != 2 || peer == "Honda USB", "v2_requires_usb_candidate")
             profile = selected
             hondaMinor = payload.number(2) ?? 0''')
+    s = once(s, 'selected == .legacy ? CWL("3.x 车机") : CWL("4.x 车机")',
+             'selected == .hondaV2 ? "USB 协议 2（实验）" : (selected == .legacy ? CWL("3.x 车机") : CWL("4.x 车机"))')
     s = once(s, "            send(1, 65538, CarLifeProtoWriter().number(1, 1).number(2, major).data)", '''            if selected == .hondaV2 {
                 log?("USB CarLife protocol 2.\\(hondaMinor); experimental Honda v2 handshake")
                 send(1, 65538, CarLifeProtoWriter().number(1, 1).data)
@@ -51,6 +53,8 @@ def integrate_v2(source):
             if profile == .hondaV2 {
                 established(reason: authAnswered ? "v2 phone verification accepted by HU" : "v2 positive HU result; no phone challenge observed")
             } else { send(1, 65611, CarLifeProtoWriter().number(1, 1).data) }''')
+    s = once(s, '            let flags: [(String, Int64)] =', '''            if profile == .hondaV2 { return } // do not advertise the Wi-Fi CONNECT_TYPE=5 on iOS USB
+            let flags: [(String, Int64)] =''')
     s = once(s, "            if !authenticated, profile == .legacy {", """            if profile == .hondaV2, !authenticated {
                 try require(!authAnswered || authAccepted, "v2_phone_verification_pending")
                 established(reason: "v2 HU requested video; no pending phone verification")

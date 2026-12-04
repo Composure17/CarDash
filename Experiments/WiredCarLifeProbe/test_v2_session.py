@@ -25,7 +25,7 @@ enum VideoCodec { case h264; func nalType(_ data: Data) -> Int { Int((data.first
     harness += actual + (HERE / "HondaV2SessionSmoke.swift.inc").read_text(encoding="utf-8")
     swift = output / "SessionUnderTest.swift"
     swift.write_text(harness, encoding="utf-8")
-    subprocess.run(["swiftc", "-parse-as-library", str(swift), "-o", str(output / "v2-session")], check=True)
+    subprocess.run(["swiftc", "-parse-as-library", str(source / "App/HondaUSBFraming.swift"), str(swift), "-o", str(output / "v2-session")], check=True)
     subprocess.run([str(output / "v2-session")], check=True)
 
 

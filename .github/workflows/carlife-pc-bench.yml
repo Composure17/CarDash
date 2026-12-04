@@ -1,0 +1,38 @@
+name: Offline MeshHun PC HU against hondaplay
+on:
+  push:
+    branches: [experiment/iphone-wired-carlife]
+    paths:
+      - Experiments/CarLifePCBench/**
+      - .github/workflows/carlife-pc-bench.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MeshHun/carlife_pc_tool
+          ref: 966b0e67bffc4bf105f3d2df2ec68155a87c725c
+          path: build/pc/carlife_pc_tool
+          persist-credentials: false
+      - name: Prepare actual session without icon compilation
+        run: python3 Experiments/WiredCarLifeProbe/prepare_integrated.py --output build/pc/source --skip-icons
+      - name: Run real HU and Swift peer
+        run: |
+          python3 -m venv build/pc/venv
+          build/pc/venv/bin/python -m pip install 'protobuf>=5,<6'
+          build/pc/venv/bin/python Experiments/CarLifePCBench/run_bench.py --source build/pc/source/Sources --pc-root build/pc/carlife_pc_tool --output build/pc/bench
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carlife-pc-bench-${{ github.run_number }}
+          path: build/pc/bench/result.json
+          if-no-files-found: warn

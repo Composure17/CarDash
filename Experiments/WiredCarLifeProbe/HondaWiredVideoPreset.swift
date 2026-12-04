@@ -2,6 +2,7 @@ import Foundation
 
 enum HondaWiredVideoPreset: Int, CaseIterable, Identifiable {
     case fullHD = 0, accordWide = 1, hd = 2
+    static let defaultPreset: Self = .accordWide
     var id: Int { rawValue }
     var width: Int { self == .hd ? 1280 : 1920 }
     var height: Int { self == .fullHD ? 1080 : 720 }

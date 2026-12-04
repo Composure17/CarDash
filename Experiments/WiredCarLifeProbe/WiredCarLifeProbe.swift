@@ -48,8 +48,11 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     @Published var wiredCarPlayState = "尚未启动有线 CarPlay"
     @Published var exportDocument: ShareDocument?
     @Published var exportError: String?
-    @Published var videoPreset: Int = UserDefaults.standard.integer(forKey: "hondaplay.wiredVideoPreset") {
-        didSet { UserDefaults.standard.set(videoPreset, forKey: "hondaplay.wiredVideoPreset") }
+    @Published var videoPreset: Int = {
+        let saved = UserDefaults.standard.object(forKey: "hondaplay.wiredVideoPresetV2") as? Int
+        return saved.flatMap(HondaWiredVideoPreset.init(rawValue:))?.rawValue ?? HondaWiredVideoPreset.defaultPreset.rawValue
+    }() {
+        didSet { UserDefaults.standard.set(videoPreset, forKey: "hondaplay.wiredVideoPresetV2") }
     }
     @Published private(set) var audioRoute = "正在读取"
 
@@ -132,7 +135,7 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
         wiredCarPlayState = "正在启动有线 CarPlay 实验"
         log("wired_start accessory_id=\(id); OpenXPlay USB mux; runtime_unverified")
         updateAudioRoute()
-        log("wired_video_preset=\((HondaWiredVideoPreset(rawValue: videoPreset) ?? .fullHD).title)")
+        log("wired_video_preset=\((HondaWiredVideoPreset(rawValue: videoPreset) ?? .defaultPreset).title)")
         if let error = start(id, videoPreset) {
             wiredCarPlayRequested = false; wiredAccessoryID = nil
             wiredCarPlayState = error; log("wired_start_failed: " + error)
@@ -353,7 +356,7 @@ struct ProbeView: View {
                     Picker("有线分辨率", selection: $probe.videoPreset) {
                         ForEach(HondaWiredVideoPreset.allCases) { preset in Text(preset.title).tag(preset.rawValue) }
                     }.disabled(probe.wiredCarPlayRequested)
-                    Text("默认测试 1080P；上一轮车机上报 1920×720。停止后可切换对比，均使用 H.264、30 FPS。")
+                    Text("默认 1920×720，与上一轮车机上报尺寸一致。停止后可切换 1080P 或 720P，均使用 H.264、30 FPS。")
                         .font(.footnote).foregroundStyle(.secondary)
                     LabeledContent("当前声音路由", value: probe.audioRoute)
                     HStack {

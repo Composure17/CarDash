@@ -76,6 +76,7 @@ final class HondaSourceSessionTests: XCTestCase {
         XCTAssertNotNil(source.message?.parameters.first { $0.id == 1 })
     }
     func testWiredVideoChoicesHaveExactSizes() {
+        XCTAssertEqual(HondaWiredVideoPreset.defaultPreset, .accordWide)
         XCTAssertEqual(HondaWiredVideoPreset.fullHD.width, 1920)
         XCTAssertEqual(HondaWiredVideoPreset.fullHD.height, 1080)
         XCTAssertEqual(HondaWiredVideoPreset.accordWide.width, 1920)

@@ -17,7 +17,7 @@ def integrate_source(source):
 
     p = app / "ReceiverViewController.swift"
     s = p.read_text(encoding="utf-8")
-    s = once(s, "    private var needsNetworkDetails: Bool { hondaWiredAccessoryID == nil && (modeControl.selectedSegmentIndex != 0 || bluetoothSetupSwitch.isOn) }", """    private var hondaWiredVideoPreset = HondaWiredVideoPreset.fullHD
+    s = once(s, "    private var needsNetworkDetails: Bool { hondaWiredAccessoryID == nil && (modeControl.selectedSegmentIndex != 0 || bluetoothSetupSwitch.isOn) }", """    private var hondaWiredVideoPreset = HondaWiredVideoPreset.defaultPreset
     private var needsNetworkDetails: Bool { modeControl.selectedSegmentIndex != 0 || bluetoothSetupSwitch.isOn }""")
     s = once(s, '        if hondaWiredAccessoryID != nil { config.ssid = ""; config.password = "" }', '')
     s = once(s, "    private func planDisplay(for screen: CarScreen?) -> DisplayPlan {", """    private func planDisplay(for screen: CarScreen?) -> DisplayPlan {
@@ -27,7 +27,7 @@ def integrate_source(source):
             return DisplayPlan(width: size.width, height: size.height, fps: 30, codec: .h264, iconWidthMM: icon)
         }""")
     s = once(s, "func hondaStartWiredCarPlay(accessoryID: Int) -> String? {", "func hondaStartWiredCarPlay(accessoryID: Int, videoPreset: Int) -> String? {")
-    s = once(s, "        hondaWiredAccessoryID = accessoryID", """        hondaWiredVideoPreset = HondaWiredVideoPreset(rawValue: videoPreset) ?? .fullHD
+    s = once(s, "        hondaWiredAccessoryID = accessoryID", """        hondaWiredVideoPreset = HondaWiredVideoPreset(rawValue: videoPreset) ?? .defaultPreset
         hondaWiredAccessoryID = accessoryID""")
     s = once(s, "车机数据走 EA USB；不请求加入车机 Wi-Fi", "车机数据走 EA USB；内部 CarPlay 恢复完整网络启动参数")
     # Publish terminal source state so a timeout does not leave the only Start button disabled.

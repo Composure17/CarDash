@@ -40,3 +40,12 @@
 - Latest current-code checks 47147120195 passed. Automatic workflow is active with the 12-hour schedule; an older pre-publisher-fix run may still be queued and does not establish a new successful release.
 - One-off recovery, seed and delivery workflows are removed after successful delivery; the standard automatic updater, regression checks and manual build diagnostic remain.
 - Limitations: unsigned test build; no actual vehicle/Apple authentication test performed. Structural upstream changes still require integration maintenance.
+
+## 2026-12-04 latest upstream integration
+
+- CarDash 1.4.0 build1209 published: https://github.com/Composure17/CarDash/releases/tag/cardash-auto-6ab9c2893deb29bb . Build/package/publish run 47358707506 succeeded.
+- Exact source: integration 39a3c75676b003b8da88f0e68edf940c53b71484, CarWithin v1.0.10 / 0b625a8c8369e018be5f13c27a8c0042d56b155a, NinebotDash v1.6.5 / 54ef92718b3643ca88fb9c9adc2e2fa583be95e4.
+- Validation: 34 Python regressions; 172 CarWithin/fusion tests (2 skipped), 124 NinebotDash tests; protocol smoke checks; iPhoneOS arm64 Xcode build; complete identity packaging and independent publisher validation passed.
+- IPA SHA256 f929cd159364907633ab003eeaff7f922aaaaa2af09d07e50aa68499834a1a74 (7896028 bytes), unsigned, device_tested=false, apple_authentication_tested=false.
+- Preserved upstream Wi-Fi auto-start and active/background native recovery. Fusion navigation no longer invents manual-stop suppression. Added cold-start-safe start/stop AppIntents and the unique cardash://start and cardash://stop URL scheme; all three AppIntent actions are present in the built metadata. OS-controlled unlock/background constraints and MZ130 behavior still need a device retest.
+- Standard updater remains active every 12 hours; obsolete one-off pinned 1.3.1 workflow retired to prevent an old baseline from replacing the latest pair.

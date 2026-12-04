@@ -1,5 +1,7 @@
 # CarPlay reconnect after leaving the vehicle
 
+Historical 1.3.1 implementation note. Superseded by verified CarDash 1.4.0 build1209 (CarWithin 1.0.10 + NinebotDash 1.6.5), run 47358707506. The latest adapter preserves upstream recovery in progress and distinguishes mode handoff from manual stop. Use the standard automatic updater for current releases; the one-off pinned baseline workflow is retired.
+
 Target: MZ130 / Ninebot 4.3-inch, existing CarWithin 1.0.9 + NinebotDash 1.6.4 integration.
 
 The upstream receiver suppresses automatic start after stopping, keyed by output mode/local IP/target. Its Wi-Fi path callback refreshed labels but did not retain a disconnected event. Foreground polling can miss the disconnected interval while the app is suspended, so returning with the same IP can retain the stopped session. A vehicle exit also clears BLE session intent; the old receiver must be rebuilt after a proven new network session.

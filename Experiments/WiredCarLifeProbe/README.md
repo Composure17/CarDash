@@ -1,4 +1,7 @@
-# hondaplay 0.3.1
+# hondaplay 0.3.2
+
+0.3.2 增加独立 USB 协议 2 适配，并优先尝试实际网卡地址启动本机 CarPlay。
+详见 [HONDA-V2.md](HONDA-V2.md)。29 项实际会话代码回放、165 项 USB 和 20 项 Wi-Fi 检查通过；尚未验证雅阁接受或显示画面。
 
 0.3.1 修复有线启动按钮与同一列表行的通道探测按钮可能同时触发的问题。
 两个入口分行，探测收进高级诊断并使用独立按钮样式；投屏已请求时，探测方法也会拒绝执行，
@@ -10,7 +13,7 @@ iPhone 直接连接本田车机的实验应用，Bundle ID 为 `local.lok.hondap
 ## 三个入口
 
 - **无线 CarPlay**：复用固定版本 CarWithin 的本机 CarPlay 接收、Wi-Fi CarLife 输出、声音路由和后台保持。只提供 CarLife 输出选项。车机与 iPhone 接入同一 Wi-Fi，车机打开 CarLife。声音沿用 iPhone 蓝牙连接车机。
-- **有线 CarPlay（实验）**：将已验证可打开的 EA 配件通道接入 CarWithin 的 CarLife 握手、认证、H.264 和触摸引擎。本机 CarPlay 使用 127.0.0.1，车机数据通过 USB 传输；无需填写车机 Wi-Fi。尚未确认实车画面，请按 [USB-VALIDATION.md](USB-VALIDATION.md) 测试和导出报告。进入此页会停止无线会话，离开此页会停止有线会话。
+- **有线 CarPlay（实验）**：将已验证可打开的 EA 配件通道接入 CarWithin 的 CarLife 握手、认证、H.264 和触摸引擎。本机 CarPlay 优先尝试实际 IPv4 地址，回环作为后备，车机数据通过 USB 传输；无需填写车机 Wi-Fi。尚未确认实车画面，请按 [USB-VALIDATION.md](USB-VALIDATION.md) 测试和导出报告。进入此页会停止无线会话，离开此页会停止有线会话。
 - **自动连接**：首次手动连接成功后，记住当前车机 Wi-Fi。App 在前台再次检测到记住的网络时自动启动 CarPlay。手动停止后，本次网络连接不立即重启；断开重连或重新开启开关后可再次尝试。单次网络连接只自动尝试一次，防止启动失败后反复弹窗。
 
 ## 无线模式首次使用
@@ -35,7 +38,7 @@ https://github.com/alexis-cnstntnpls/BR551-mmi-firmware/blob/main/spsdk_fs/etc/a
 
 `prepare_integrated.py` 只修改隔离副本，不修改 Vendor/CarWithin。`HondaPolicySmoke.swift` 验证 20 个网络匹配、首次启动、防重复、手动停止和重连场景。
 
-云端生成的 `hondaplay-0.3.1-build-only.ipa` 不含配件认证资源。`finish_local.py` 在本机从 SHA-256 固定、此前已验证的完整 CarDash IPA 复制上游公开认证资源，验证归档和可执行文件不变，再输出完整未签名安装包。这些资源不会写入临时传输日志。
+云端生成的 `hondaplay-0.3.2-build-only.ipa` 不含配件认证资源。`finish_local.py` 在本机从 SHA-256 固定、此前已验证的完整 CarDash IPA 复制上游公开认证资源，验证归档和可执行文件不变，再输出完整未签名安装包。这些资源不会写入临时传输日志。
 
 最终 IPA 仍需自行签名。编译、归档和策略检查不能代替真实 iPhone、Apple 认证或车机兼容性验证。
 

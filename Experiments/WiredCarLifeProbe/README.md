@@ -1,4 +1,6 @@
-# hondaplay 0.3.2
+# hondaplay 0.3.3
+
+0.3.3 已将独立 MeshHun 车机模拟器验证过的确认顺序修正合入正式构建。准备打包的源码通过协议 2/4 握手、43 项会话回放、165 项 USB 和 20 项 Wi-Fi 检查；iPhone 与实车画面仍待验证。
 
 0.3.2 增加独立 USB 协议 2 适配，并优先尝试实际网卡地址启动本机 CarPlay。
 详见 [HONDA-V2.md](HONDA-V2.md)。29 项实际会话代码回放、165 项 USB 和 20 项 Wi-Fi 检查通过；尚未验证雅阁接受或显示画面。
@@ -38,7 +40,7 @@ https://github.com/alexis-cnstntnpls/BR551-mmi-firmware/blob/main/spsdk_fs/etc/a
 
 `prepare_integrated.py` 只修改隔离副本，不修改 Vendor/CarWithin。`HondaPolicySmoke.swift` 验证 20 个网络匹配、首次启动、防重复、手动停止和重连场景。
 
-云端生成的 `hondaplay-0.3.2-build-only.ipa` 不含配件认证资源。`finish_local.py` 在本机从 SHA-256 固定、此前已验证的完整 CarDash IPA 复制上游公开认证资源，验证归档和可执行文件不变，再输出完整未签名安装包。这些资源不会写入临时传输日志。
+云端生成的 `hondaplay-0.3.3-build-only.ipa` 不含配件认证资源。`finish_local.py` 在本机从 SHA-256 固定、此前已验证的完整 CarDash IPA 复制上游公开认证资源，验证归档和可执行文件不变，再输出完整未签名安装包。这些资源不会写入临时传输日志。
 
 最终 IPA 仍需自行签名。编译、归档和策略检查不能代替真实 iPhone、Apple 认证或车机兼容性验证。
 

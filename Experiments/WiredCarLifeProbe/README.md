@@ -1,53 +1,37 @@
-# iPhone ���� CarLife����һ�׶�ͨ��̽��
+# hondaplay 0.2.0
 
-Ŀ�꣺iPhone �������� CarPlay����ԭ�� USB CarLife ͨ����ʾ�ͻش����ء����谲׿�м̡�
+iPhone 直接连接本田车机的实验应用，Bundle ID 为 `local.lok.hondaplay`。桌面及应用内使用白底黑色本田 H 图标。
 
-**��ǰ��ʵ�����ʶ��EA �Ự���Ժͱ��浼����δʵ�� CarLife ���ֻ� CarPlay Ͷ����**
-ʹ�ö��� Bundle ID�����޸��ںϰ� CarDash��
+## 三个入口
 
-## ��֪����
+- **无线 CarPlay**：复用固定版本 CarWithin 的本机 CarPlay 接收、Wi-Fi CarLife 输出、声音路由和后台保持。只提供 CarLife 输出选项。车机与 iPhone 接入同一 Wi-Fi，车机打开 CarLife。声音沿用 iPhone 蓝牙连接车机。
+- **有线探测**：检查 iOS 可见配件、协议与普通 EA 会话，导出报告；尚未实现 USB CarLife 握手或有线 CarPlay 投屏。进入此页会停止无线会话。
+- **自动连接**：首次手动连接成功后，记住当前车机 Wi-Fi。App 在前台再次检测到记住的网络时自动启动 CarPlay。手动停止后，本次网络连接不立即重启；断开重连或重新开启开关后可再次尝试。单次网络连接只自动尝试一次，防止启动失败后反复弹窗。
 
-- ���Գ�����2022 ����Ÿ�ԭ������ CarLife��
-- �û���ȷ�ϣ�iPhone 14 Pro��iOS 27.0���ٷ��ٶ� CarLife ����������
-- OpenXPlay �Ŀ�Դ USB �������� Android UsbManager���� iPhone ��Ŀǰ��֧�� Wi-Fi��
-- ��ʵ������֤�Լ��� App �ܷ�õ����õ� iOS ���ͨ�����ٷ� App ���ò�������������� App ���ܷ��ʡ�
+## 首次使用
 
-## Э����Դ������
+1. 在 iOS 设置中连接车机 Wi-Fi。
+2. 打开“无线 CarPlay”，在其 Wi-Fi 设置中填同一网络的名称、密码和频段；可在 CarLife 设置中填写车机 IP，留空则自动发现。
+3. 打开车机 CarLife，手动启动 CarPlay；出现 iOS CarPlay 连接弹窗时确认。
+4. 手动连接成功后，到“自动连接”记住当前网络并开启开关，再回无线页面。
 
-��װ������ `com.baidu.CarLifeVehicleProtocol`����ԴΪ�����������������ã�
+iOS 能提供 SSID 时按名称匹配；系统不提供名称时使用显式记住的 Wi-Fi IPv4 网段，使用相同网段的其他 Wi-Fi 可能被误认，可关闭自动连接后手动启动。App 未运行或被强制退出时，不能保证后台唤醒。已经运行的会话复用 CarWithin 的后台保持。
+
+## 有线探测的边界
+
+用户已确认：2022 款雅阁、iPhone 14 Pro、iOS 27.0，官方百度 CarLife 插线正常。自己的 App 是否能得到同样的配件通道仍需实测。
+
+声明的 `com.baidu.CarLifeVehicleProtocol` 来自公开的其他车机配置，尚未确认适用于本田：
 https://github.com/alexis-cnstntnpls/BR551-mmi-firmware/blob/main/spsdk_fs/etc/accessory/iap2_car_life_config.xml
 
-�ⲻ�Ǳ������ã�Ҳ���Ǿ���������֤��Э������ԭ�ļ�ʹ�� **EANativeTransport** ���ر���ͨ EASession��
-��˱�ʵ��� EASession ʧ�ܲ���֤�� iPhone ���߲����С�����������Ҫ�����о�ԭ������ӿڡ�Э��������
-�����֤�� App ƥ�����ơ�û��ƾ����д����Э�飬Ҳδ�ƹ������Ȩ��
+原文件使用 EANativeTransport 并关闭普通 EASession，因此配件不可见或 EASession 失败都不能直接判定有线不可行。EA API 也不区分 USB/蓝牙，需要插拔线对照。报告不包含原始通信载荷、序列号或账号。
 
-Apple �ӿ�˵����
-- https://developer.apple.com/documentation/externalaccessory
-- https://developer.apple.com/documentation/externalaccessory/eaaccessory/protocolstrings
-- https://developer.apple.com/documentation/externalaccessory/easession
+## 构建与认证资源
 
-## ʵ������
+`prepare_integrated.py` 只修改隔离副本，不修改 Vendor/CarWithin。`HondaPolicySmoke.swift` 验证 20 个网络匹配、首次启动、防重复、手动停止和重连场景。
 
-1. ͣ������ͬһ��������ȷ�Ϲٷ� CarLife ����������˳��ٷ� App �����ߡ�
-2. �򿪱�̽�� App����ǡ���δ���ߡ���
-3. Ϊ���� USB ���������������ϵͳ��������ʱ�ر������� Wi-Fi���� App ����Ҫ���硣
-4. ���복�����ݿڣ���ԭ�� CarLife����ǡ��Ѳ��߲��򿪳��� CarLife�����ȴ�Լ 15 �롣
-5. ������Э�飬���Դ���������Э��ͨ�����³��ֵ�δ������Э����Ҫ���¹�������������ʱд�� Info.plist��
-6. �������档�����ٹ۲�Ͽ���¼���԰�������ԭ�� USB �����������
+云端生成的 `hondaplay-0.2.0-build-only.ipa` 不含配件认证资源。`finish_local.py` 在本机从 SHA-256 固定、此前已验证的完整 CarDash IPA 复制上游公开认证资源，验证归档和可执行文件不变，再输出完整未签名安装包。这些资源不会写入临时传输日志。
 
-���治�������кš�Apple ID������ƾ֤��ͨ��ԭʼ�غɡ�����ͺź͹̼��汾���¼���ڡ�
+最终 IPA 仍需自行签名。编译、归档和策略检查不能代替真实 iPhone、Apple 认证或车机兼容性验证。
 
-**û�������û��Э�顢�Ựʧ�ܶ����ǡ��˳���֧�֡��Ķ��ۡ�** EA ���ֻ���浱ǰ App �ɼ��������
-Ҳ����ָ֤�� USB/�����ӿڡ�ģ����ֻ����֤ UI ��������������֤ USB��
-
-## ����
-
-macOS + Xcode���޵�����������
-
-```sh
-python3 Experiments/WiredCarLifeProbe/build.py --output build/wired-probe
-python3 Experiments/WiredCarLifeProbe/build.py --output build/wired-probe --simulator
-```
-
-��� IPA δǩ������Ҫ�û�����ǩ������ʵ�������淵�غ��پ����ܷ�������� CarWithin �� CarPlay ��Ƶ�ʹ��ء�
-���߳ɹ��Բ���֤�����ߺ�ԭ���Ὺ������ CarLife�����߽׶���Ҫ������֤��
+保留 CarWithin、OpenXPlay 及上游代码的版权和许可证。界面保留 `Powered by OpenXPlay.` 与源项目链接；这是非本田、非 Apple 官方应用。

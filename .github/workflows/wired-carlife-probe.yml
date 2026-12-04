@@ -1,4 +1,4 @@
-name: Build iPhone wired CarLife probe
+name: Build hondaplay iOS
 on:
   push:
     branches: [experiment/iphone-wired-carlife]
@@ -9,51 +9,40 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
+  hondaplay:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
+          submodules: recursive
           persist-credentials: false
-      - name: Build and verify iPhoneOS and simulator apps
+      - name: Verify Wi-Fi auto-connect policy
         run: |
-          python3 Experiments/WiredCarLifeProbe/build.py --output build/wired-probe
-          python3 Experiments/WiredCarLifeProbe/build.py --output build/wired-probe --simulator
+          mkdir -p build/hondaplay-tests
+          swiftc -parse-as-library Experiments/WiredCarLifeProbe/HondaAutoConnectPolicy.swift Experiments/WiredCarLifeProbe/HondaPolicySmoke.swift -o build/hondaplay-tests/policy
+          build/hondaplay-tests/policy
+      - name: Prepare hondaplay with CarWithin wireless and wired probe
+        run: python3 Experiments/WiredCarLifeProbe/prepare_integrated.py --output build/hondaplay
+      - name: Generate project and build iPhoneOS
+        env:
+          TDS_BUNDLE_IDENTIFIER: local.lok.hondaplay
+        run: |
+          python3 build/hondaplay/Sources/Tools/generate_project.py
+          xcodebuild -project build/hondaplay/Sources/TDSCarKit.xcodeproj -scheme TDSCarKit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/hondaplay/DerivedData -jobs 2 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" TDS_WIFI_NAME_DETECTION=YES build > build/hondaplay/ios-build.log 2>&1 || { tail -n 150 build/hondaplay/ios-build.log; exit 1; }
+      - name: Package and verify build without authentication resources
+        run: |
+          python3 Experiments/WiredCarLifeProbe/package_integrated.py --app build/hondaplay/DerivedData/Build/Products/Release-iphoneos/TDSCarKit.app --output build/hondaplay/artifacts/hondaplay-0.2.0-build-only.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: WiredCarLifeProbe-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            build/wired-probe/*.ipa
-            build/wired-probe/*.json
+          name: hondaplay-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/hondaplay/artifacts/
           if-no-files-found: error
           retention-days: 14
-      - name: Launch simulator and capture actual screen
-        timeout-minutes: 3
-        run: |
-          python3 - <<'PY'
-          import json, os, subprocess
-          from pathlib import Path
-          def run(*args):
-              return subprocess.check_output(args, text=True)
-          devices = json.loads(run('xcrun', 'simctl', 'list', 'devices', 'available', '--json'))['devices']
-          candidates = [d for runtime, items in devices.items() if 'iOS' in runtime for d in items if 'iPhone' in d['name']]
-          device = next((d for d in candidates if d['state'] == 'Booted'), candidates[0])
-          udid = device['udid']
-          if device['state'] != 'Booted': run('xcrun', 'simctl', 'boot', udid)
-          run('xcrun', 'simctl', 'bootstatus', udid, '-b')
-          app = str(Path('build/wired-probe/iphonesimulator/WiredCarLifeProbe.app').resolve())
-          run('xcrun', 'simctl', 'install', udid, app)
-          print(run('xcrun', 'simctl', 'launch', udid, 'local.lok.wiredcarlife.probe'))
-          Path('build/wired-probe/simulator-udid.txt').write_text(udid)
-          PY
-          sleep 4
-          xcrun simctl io "$(cat build/wired-probe/simulator-udid.txt)" screenshot build/wired-probe/simulator.png
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
         with:
-          name: WiredCarLifeProbe-screen-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            build/wired-probe/*.png
+          name: hondaplay-logs-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/hondaplay/*.log
           if-no-files-found: warn
           retention-days: 14

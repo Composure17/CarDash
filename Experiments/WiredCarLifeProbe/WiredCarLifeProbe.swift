@@ -39,7 +39,7 @@ struct ShareDocument: Identifiable {
 final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     @Published var accessories: [AccessoryRecord] = []
     @Published var events: [ProbeEvent] = []
-    @Published var status = "�ȴ�����������"
+    @Published var status = "等待插入数据线"
     @Published var receivedBytes = 0
     @Published var sessionActive = false
     @Published var exportDocument: ShareDocument?
@@ -64,7 +64,7 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
         EAAccessoryManager.shared().registerForLocalNotifications()
         log("probe_started iOS=\(UIDevice.current.systemVersion)")
         log("declared_protocols=\(declaredProtocols.joined(separator: ","))")
-        log("EA �ɼ����� iOS �������֤���ƣ�δ�����豸����֤��������֧�� USB��")
+        log("EA 可见性受 iOS 和配件认证限制；未发现设备不能证明车机不支持 USB。")
         refresh(reason: "launch")
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.refresh(reason: "poll")
@@ -98,7 +98,7 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
             closeSession(reason: "accessory_disconnected")
         }
         if session == nil {
-            status = records.isEmpty ? "��ǰ App δ���ֿ������" : "�����������δ�����Ự"
+            status = records.isEmpty ? "当前 App 未发现可用配件" : "发现配件，尚未建立会话"
         }
     }
 
@@ -110,29 +110,29 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
     func openSession(id: Int, protocolName: String) {
         closeSession(reason: "new_attempt")
         guard declaredProtocols.contains(protocolName) else {
-            status = "��Ҫ��ʵ��Э�������밲װ�������±���"
+            status = "需要把实际协议名加入安装包后重新编译"
             log("protocol_not_declared name=\(protocolName)")
             return
         }
         guard let accessory = EAAccessoryManager.shared().connectedAccessories.first(where: {
             $0.connectionID == id && $0.isConnected && $0.protocolStrings.contains(protocolName)
         }) else {
-            status = "�����Э���Ѳ����ã���ˢ��"
+            status = "配件或协议已不可用，请刷新"
             log("accessory_or_protocol_unavailable")
             return
         }
         log("session_attempt id=\(id) protocol=\(protocolName)")
         guard let candidate = EASession(accessory: accessory, forProtocol: protocolName),
               let input = candidate.inputStream, let output = candidate.outputStream else {
-            status = "iOS δ��������������Ự"
-            log("session_creation_failed; δ���� CarLife ���ݣ����ܾݴ��ж�������֧�����ߡ�")
+            status = "iOS 未允许建立此配件会话"
+            log("session_creation_failed; 未发送 CarLife 数据，不能据此判定车机不支持有线。")
             return
         }
         session = candidate
         sessionID = id
         activeProtocol = protocolName
         receivedBytes = 0
-        status = "���ڴ����ͨ��"
+        status = "正在打开配件通道"
         for stream in [input as Stream, output as Stream] {
             stream.delegate = self
             stream.schedule(in: .main, forMode: .common)
@@ -153,7 +153,7 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
             stream.close()
             stream.remove(from: .main, forMode: .common)
         }
-        status = "����Ự�ѹر�"
+        status = "配件会话已关闭"
         log("session_closed reason=\(reason)")
     }
 
@@ -167,8 +167,8 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
             log("stream_open direction=\(direction)")
             if inputOpened && outputOpened {
                 sessionActive = true
-                status = "���ͨ���Ѵ򿪣���δ��֤ CarLife"
-                log("ea_streams_open; CarLife ���ֺ� CarPlay Ͷ����δʵ�֡�")
+                status = "配件通道已打开；尚未验证 CarLife"
+                log("ea_streams_open; CarLife 握手和 CarPlay 投屏尚未实现。")
             }
         case .hasBytesAvailable:
             guard let input = aStream as? InputStream else { return }
@@ -223,12 +223,12 @@ final class WiredProbe: NSObject, ObservableObject, StreamDelegate {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("WiredCarLife-\(UUID().uuidString).json")
+                .appendingPathComponent("hondaplay-\(UUID().uuidString).json")
             try encoder.encode(report).write(to: url, options: .atomic)
             exportError = nil
             exportDocument = ShareDocument(url: url)
         } catch {
-            exportError = "����ʧ�ܣ�\(error.localizedDescription)"
+            exportError = "导出失败：\(error.localizedDescription)"
         }
     }
 
@@ -245,52 +245,64 @@ struct ProbeView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("�������Ӽ��") {
-                    Text(probe.status).font(.headline)
-                    Text("��һ�׶μ�� iPhone �ܷ���ʳ������ͨ�������治����ʾ CarPlay��")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Button("ˢ�����") { probe.refresh() }
-                    Button("��ǣ���δ����") { probe.mark("cable_unplugged") }
-                    Button("��ǣ��Ѳ��߲��򿪳��� CarLife") { probe.mark("cable_plugged_carlife_open") }
+                Section {
+                    HStack(spacing: 14) {
+                        Image("hondaplay-logo").resizable().scaledToFit()
+                            .frame(width: 60, height: 60)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("hondaplay").font(.title2.bold())
+                            Text("有线 CarPlay · 通道探测")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 6)
                 }
-                Section("���β���") {
-                    Text("ͣ������ԡ���ȷ�Ϲٷ� CarLife ���߿��ã����˳��ٷ� App�����ߣ��򿪱� App �����²��ߡ�")
-                    Text("Ϊ���� USB ���������������ϵͳ��������ʱ�ر������� Wi-Fi���� App �޷�ֱ��ʶ������������ӿڡ�")
+                Section("有线连接检查") {
+                    Text(probe.status).font(.headline)
+                    Text("第一阶段检查 iPhone 能否访问车机配件通道，本版不会显示 CarPlay。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("刷新配件") { probe.refresh() }
+                    Button("标记：尚未插线") { probe.mark("cable_unplugged") }
+                    Button("标记：已插线并打开车机 CarLife") { probe.mark("cable_plugged_carlife_open") }
+                }
+                Section("本次测试") {
+                    Text("停车后测试。先确认官方 CarLife 有线可用，再退出官方 App，拔线，打开本 App 后重新插线。")
+                    Text("为区分 USB 和蓝牙配件，可在系统设置中暂时关闭蓝牙和 Wi-Fi。本 App 无法直接识别配件的物理接口。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 ForEach(probe.accessories) { accessory in
-                    Section(accessory.name.isEmpty ? "��� \(accessory.id)" : accessory.name) {
-                        LabeledContent("������", value: accessory.manufacturer)
-                        LabeledContent("�ͺ�", value: accessory.model)
-                        LabeledContent("�̼�", value: accessory.firmware)
+                    Section(accessory.name.isEmpty ? "配件 \(accessory.id)" : accessory.name) {
+                        LabeledContent("制造商", value: accessory.manufacturer)
+                        LabeledContent("型号", value: accessory.model)
+                        LabeledContent("固件", value: accessory.firmware)
                         if accessory.protocols.isEmpty {
-                            Text("iOS ��δ�ṩ����Э�飬���ܾݴ��ж�������֧�֡�")
+                            Text("iOS 尚未提供可用协议，不能据此判定车机不支持。")
                         }
                         ForEach(accessory.protocols, id: \.self) { name in
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(name).font(.caption).textSelection(.enabled)
                                 if probe.declaredProtocols.contains(name) {
-                                    Button("���Դ򿪴�Э��ͨ��") { probe.openSession(id: accessory.id, protocolName: name) }
+                                    Button("尝试打开此协议通道") { probe.openSession(id: accessory.id, protocolName: name) }
                                 } else {
-                                    Text("������һ�氲װ��������Э����ٲ��ԡ�")
+                                    Text("需在下一版安装包声明此协议后再测试。")
                                         .font(.footnote).foregroundStyle(.secondary)
                                 }
                             }
                         }
                     }
                 }
-                Section("�Ự") {
-                    LabeledContent("�ѽ�������", value: "\(probe.receivedBytes) �ֽ�")
-                    if probe.sessionActive { Text("ͨ���򿪲����� CarLife �� CarPlay �����ӡ�") }
-                    Button("�رջỰ") { probe.closeSession() }
+                Section("会话") {
+                    LabeledContent("已接收数据", value: "\(probe.receivedBytes) 字节")
+                    if probe.sessionActive { Text("通道打开不等于 CarLife 或 CarPlay 已连接。") }
+                    Button("关闭会话") { probe.closeSession() }
                 }
-                Section("��װ��������Э��") {
+                Section("安装包声明的协议") {
                     ForEach(probe.declaredProtocols, id: \.self) { Text($0).font(.caption).textSelection(.enabled) }
-                    Text("Э�������Թ����������������ã���δȷ�������ڱ��")
+                    Text("协议名来自公开的其他车机配置，尚未确认适用于本田。")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("��־") {
-                    Button("�������ӱ���") { probe.export() }
+                Section("日志") {
+                    Button("导出连接报告") { probe.export() }
                     if let error = probe.exportError { Text(error).foregroundStyle(.red) }
                     ForEach(probe.events.reversed()) { event in
                         VStack(alignment: .leading) {
@@ -300,7 +312,7 @@ struct ProbeView: View {
                     }
                 }
             }
-            .navigationTitle("���� CarLife ̽��")
+            .navigationTitle("hondaplay")
             .sheet(item: $probe.exportDocument) { ShareView(url: $0.url) }
             .onChange(of: phase) { value in
                 if value == .active { probe.refresh(reason: "foreground") }
@@ -318,6 +330,6 @@ struct ShareView: UIViewControllerRepresentable {
 }
 
 @main
-struct WiredCarLifeProbeApp: App {
+struct HondaPlayApp: App {
     var body: some Scene { WindowGroup { ProbeView() } }
 }

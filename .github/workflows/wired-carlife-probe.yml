@@ -1,0 +1,52 @@
+name: Build iPhone wired CarLife probe
+on:
+  push:
+    branches: [experiment/iphone-wired-carlife]
+    paths:
+      - Experiments/WiredCarLifeProbe/**
+      - .github/workflows/wired-carlife-probe.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify iPhoneOS and simulator apps
+        run: |
+          python3 Experiments/WiredCarLifeProbe/build.py --output build/wired-probe
+          python3 Experiments/WiredCarLifeProbe/build.py --output build/wired-probe --simulator
+      - name: Launch simulator and capture actual screen
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          def run(*args):
+              return subprocess.check_output(args, text=True)
+          devices = json.loads(run('xcrun', 'simctl', 'list', 'devices', 'available', '--json'))['devices']
+          candidates = [d for runtime, items in devices.items() if 'iOS' in runtime for d in items if 'iPhone' in d['name']]
+          device = next((d for d in candidates if d['state'] == 'Booted'), candidates[0])
+          udid = device['udid']
+          if device['state'] != 'Booted': run('xcrun', 'simctl', 'boot', udid)
+          run('xcrun', 'simctl', 'bootstatus', udid, '-b')
+          app = str(Path('build/wired-probe/iphonesimulator/WiredCarLifeProbe.app').resolve())
+          run('xcrun', 'simctl', 'install', udid, app)
+          print(run('xcrun', 'simctl', 'launch', udid, 'local.lok.wiredcarlife.probe'))
+          Path('build/wired-probe/simulator-udid.txt').write_text(udid)
+          PY
+          sleep 4
+          xcrun simctl io "$(cat build/wired-probe/simulator-udid.txt)" screenshot build/wired-probe/simulator.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: WiredCarLifeProbe-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            build/wired-probe/*.ipa
+            build/wired-probe/*.json
+            build/wired-probe/*.png
+          if-no-files-found: error
+          retention-days: 14

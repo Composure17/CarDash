@@ -56,3 +56,11 @@
 - Today NinebotDash v1.6.7 was published; CarWithin iOS remains v1.0.10. Scheduled checks 47565408834 and 47622952963 succeeded while build/package/publish were skipped for the prior failed candidate.
 - At owner request, automatic compilation is paused for every upstream pair. The 12-hour lightweight check remains. Explicit boolean build_fusion defaults to false for manual and reusable workflows; compilation, packaging, publication and candidate uploads all require it. Push/schedule events cannot enable it. No macOS build is requested merely by a new release or integration commit.
 - Manual workflow execution after compatibility review must explicitly enable build_fusion; retry_failed alone does not permit a build.
+
+## 2026-12-06 credential adapter repaired without automatic compilation
+
+- Added support for the complete manual-offline-key migration block introduced in NinebotDash 1.6.6/1.6.7. CarDash removes the independent key read and migration write together, retaining profile loading and the existing shared confirmed-key bridge. Unknown, duplicate or mixed key-loading layouts fail closed.
+- All 39 local Python regressions passed, including five new migration/isolation regressions. Executed all controller, dashboard-view and BLE-settings production patches against the exact v1.6.7 files successfully.
+- Reviewed target: CarWithin v1.0.10 / 0b625a8c8369e018be5f13c27a8c0042d56b155a plus NinebotDash v1.6.7 / b0044cc011259a944f7d490f93c77542aedfb5b4. Next build version is 1.4.1; no new complete IPA exists yet.
+- Manual builds now run full source preparation on Linux before requesting a macOS runner. Automatic compilation remains disabled.
+- Automatic approval review rejected a proposed one-off workflow that would build on push as inconsistent with the pause. The proposed workflow was removed before any repository update. Only the adapter, regressions, pin/version metadata, manual preflight and documentation are submitted; starting a complete build still requires explicit manual action.

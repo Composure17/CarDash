@@ -32,6 +32,28 @@ def insert_class(path, declaration, code):
     replace(path, declaration, declaration + "\n" + code)
 
 
+def patch_shared_vehicle_credentials(controller):
+    """Keep vehicle keys exclusively in the shared garage, across known layouts."""
+    legacy = "            bleCredentials = try credentialStore.loadCredentials()"
+    migrated = '''            var loadedManual = try credentialStore.loadCredentials()
+            if !hasEverConnectedBLE,
+               var manual = loadedManual,
+               manual.protocolKind == .v2Auth,
+               NinebotBLECredentials.preferredManualOfflineProtocol(sn: manual.sn, bleKeyHex: manual.bleKeyHex) == .shortFrameAuth {
+                manual.protocolKind = .shortFrameAuth
+                loadedManual = manual
+                try? credentialStore.saveCredentials(manual)
+            }
+            bleCredentials = loadedManual'''
+    source = controller.read_text(encoding="utf-8")
+    # 1.6.6 added manual-key migration. Remove that complete block rather than
+    # leaving a second key source or a migration write in the combined app.
+    anchor = migrated if "var loadedManual = try credentialStore.loadCredentials()" in source else legacy
+    replace(controller, anchor, "            // Vehicle credentials are supplied only by the shared confirmed-key bridge.")
+    if "credentialStore.loadCredentials()" in controller.read_text(encoding="utf-8"):
+        PATCH_ERRORS.append("DashboardController.swift: independent manual vehicle-key loading remains")
+
+
 def prepare(carwithin, dash, destination):
     if destination.exists():
         raise RuntimeError("Use a fresh output directory; existing output is preserved")
@@ -366,7 +388,7 @@ def prepare(carwithin, dash, destination):
         replace(controller, "        sensorProvider.start()\n        startPreviewServer()", "        if fusionModeActive { sensorProvider.start(); startPreviewServer() }")
         replace(controller, "    func activateForFusion() {", "    private var fusionHTTPPreviewEnabled: Bool { true }\n\n    func activateForFusion() {")
     # Retain profile/register settings, while credentials come only from the shared garage.
-    replace(controller, "            bleCredentials = try credentialStore.loadCredentials()", "            // Vehicle credentials are supplied only by the shared confirmed-key bridge.")
+    patch_shared_vehicle_credentials(controller)
     replace(controller, "            pairedBLECredentials = try credentialStore.loadPairedCredentials()", "            pairedBLECredentials = nil // No secondary vehicle-key source in CarDash.")
     replace(controller, "paired: pairedBLECredentials", "paired: nil")
     for method in ["startOneClickBLEPairing(device: BLEDiscoveredDevice)", "rePairSavedBLEVehicle()"]:
@@ -449,7 +471,7 @@ def prepare(carwithin, dash, destination):
     # A distinct app identity retains upstream notices and ships both license texts.
     info_path = app / "Info.plist"
     info = plistlib.loads(info_path.read_bytes())
-    info.update(CFBundleDisplayName="CarDash", CFBundleName="CarDash", CFBundleShortVersionString=os.environ.get("CARDASH_VERSION", "1.4.0"), CFBundleVersion=os.environ.get("CARDASH_BUILD", "1201"))
+    info.update(CFBundleDisplayName="CarDash", CFBundleName="CarDash", CFBundleShortVersionString=os.environ.get("CARDASH_VERSION", "1.4.1"), CFBundleVersion=os.environ.get("CARDASH_BUILD", "1301"))
     if scene_lifecycle:
         info["CFBundleURLTypes"] = [{"CFBundleURLName": "local.lok.ridescreen.fusion.projection", "CFBundleURLSchemes": ["cardash"]}]
     for key, value in plistlib.loads((dash / "iOSApp/Info.plist").read_bytes()).items():

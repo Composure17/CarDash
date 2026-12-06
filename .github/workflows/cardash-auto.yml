@@ -67,6 +67,11 @@ jobs:
             if [ "$RETRY_FAILED" = "true" ]; then args+=(--retry); fi
             python Tools/cardash_sync.py detect "${args[@]}"
           fi
+      - name: Check patch compatibility before requesting macOS
+        if: inputs.build_fusion && steps.plan.outputs.build == 'true'
+        run: |
+          python3 Tools/cardash_sync.py hydrate
+          python3 Tools/prepare_fusion.py --output build/compatibility-preflight
       - name: Report check-only mode
         if: ${{ !inputs.build_fusion }}
         run: echo 'Check only. Automatic fusion is paused; upstream versions and the detection decision are in the previous step. No macOS build, packaging or publication will run. After reviewing compatibility, manually run this workflow with build_fusion enabled.' >> "$GITHUB_STEP_SUMMARY"
@@ -96,8 +101,8 @@ jobs:
         run: python3 Tools/cardash_sync.py hydrate
       - name: Set CarDash version
         run: |
-          echo "CARDASH_VERSION=1.4.0" >> "$GITHUB_ENV"
-          echo "CARDASH_BUILD=$((1200 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "CARDASH_VERSION=1.4.1" >> "$GITHUB_ENV"
+          echo "CARDASH_BUILD=$((1300 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Test and build the integrated application
         run: bash Tools/build_fusion.sh
       - name: Retain compiled application

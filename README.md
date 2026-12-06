@@ -2,13 +2,14 @@
 
 CarDash 是 CarWithin 与 NinebotDash 的非官方 iOS 融合版本，一个应用内提供 CarPlay 和仪表导航两种模式。使用统一的车辆配对入口；两个模式读取同一份已确认的蓝牙凭证，切换前等待旧连接释放。
 
-本轮适配目标：[CarWithin v1.0.10](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10) + [NinebotDash v1.6.5](https://github.com/zyfzsi/NinebotDash/releases/tag/v1.6.5)。构建是否完成以 [Actions](https://github.com/Composure17/CarDash/actions) 和 [Releases](https://github.com/Composure17/CarDash/releases) 为准。手动构建产物是**未签名测试版**，需要自行签名安装；构建通过不代表已通过实车或 Apple 认证测试。
+本轮适配目标：[CarWithin v1.0.10](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10) + [NinebotDash v1.6.7](https://github.com/zyfzsi/NinebotDash/releases/tag/v1.6.7)（源码适配已修复，完整 IPA 编译待手动执行）。构建是否完成以 [Actions](https://github.com/Composure17/CarDash/actions) 和 [Releases](https://github.com/Composure17/CarDash/releases) 为准。手动构建产物是**未签名测试版**，需要自行签名安装；构建通过不代表已通过实车或 Apple 认证测试。
 
 ## 自动更新
 
 - 每 12 小时只检查两边正式 iOS 发布版，北京时间每天 **08:17、20:17** 触发，GitHub 可能延迟调度。
-- **自动融合编译已暂停**：NinebotDash 1.6.6 改变凭证加载代码，现有适配补丁无法匹配。定时和代码推送都不会运行 macOS 编译、打包或发布；检查成功的绿色状态不表示有新 IPA。
+- **自动融合编译已暂停**：NinebotDash 1.6.6 改变凭证加载代码，导致旧补丁失配；现已人工修复并验证至 1.6.7，完整 IPA 尚待手动编译验证。定时和代码推送都不会运行 macOS 编译、打包或发布；检查成功的绿色状态不表示有新 IPA。
 - 手动确认上游兼容后，在 Actions 的 Run workflow 中明确勾选 `build_fusion` 才允许构建；仅勾选 `retry_failed` 不会启动编译。新版本也不会自动尝试构建。
+- 手动构建时先在 Linux 检查全部源码适配补丁，兼容检查通过后才申请 macOS 编译机；匹配失败时不会继续编译。
 - 排除草稿、预发布和仅 Android 更新，固定上游提交、IPA SHA-256 和融合代码版本。无变化时跳过编译。
 - 经手动允许后，使用 GitHub 标准 macOS runner 运行融合、测试、iPhoneOS arm64 编译与 IPA 校验，成功后发布 prerelease，保留此前成功版本。
 - 上游结构变化导致补丁或测试失败时停止本次发布并保留日志，需要修复融合适配。同一个失败候选默认跳过；可在 Actions 手动勾选 `retry_failed` 重试。

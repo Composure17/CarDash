@@ -70,6 +70,13 @@
       "run_url": "https://github.com/Composure17/CarDash/actions/runs/47495214776",
       "recorded_at": "2026-12-05T07:40:54.376182+00:00",
       "release_id": null
+    },
+    "bd66ce4e5d4c59f21b36d57adf82d43c1601a0bbd78a034663fbd401d929f204": {
+      "candidate_key": "bd66ce4e5d4c59f21b36d57adf82d43c1601a0bbd78a034663fbd401d929f204",
+      "status": "failure",
+      "run_url": "https://github.com/Composure17/CarDash/actions/runs/47667626109",
+      "recorded_at": "2026-12-06T15:33:41.001037+00:00",
+      "release_id": null
     }
   },
   "latest_success": {
@@ -78,5 +85,6 @@
     "run_url": "https://github.com/Composure17/CarDash/actions/runs/47358707506",
     "recorded_at": "2026-12-04T15:10:37.854511+00:00",
     "release_id": 469326027
-  }
+  },
+  "automatic_build_enabled": false
 }

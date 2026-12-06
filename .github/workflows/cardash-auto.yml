@@ -83,6 +83,8 @@ jobs:
         if: steps.plan.outputs.allow_build == 'true' && steps.plan.outputs.build == 'true'
         continue-on-error: true
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
           python3 Tools/cardash_sync.py hydrate
           python3 Tools/prepare_fusion.py --output build/compatibility-preflight
       - name: Report check-only mode

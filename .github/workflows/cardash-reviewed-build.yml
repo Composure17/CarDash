@@ -13,3 +13,4 @@ jobs:
     with:
       build_fusion: true
       enable_auto_after_success: true
+      retry_failed: true

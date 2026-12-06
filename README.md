@@ -2,18 +2,16 @@
 
 CarDash 是 CarWithin 与 NinebotDash 的非官方 iOS 融合版本，一个应用内提供 CarPlay 和仪表导航两种模式。使用统一的车辆配对入口；两个模式读取同一份已确认的蓝牙凭证，切换前等待旧连接释放。
 
-本轮适配目标：[CarWithin v1.0.10](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10) + [NinebotDash v1.6.7](https://github.com/zyfzsi/NinebotDash/releases/tag/v1.6.7)（源码适配已修复，完整 IPA 编译待手动执行）。构建是否完成以 [Actions](https://github.com/Composure17/CarDash/actions) 和 [Releases](https://github.com/Composure17/CarDash/releases) 为准。手动构建产物是**未签名测试版**，需要自行签名安装；构建通过不代表已通过实车或 Apple 认证测试。
+本轮适配目标：[CarWithin v1.0.10](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10) + [NinebotDash v1.6.7](https://github.com/zyfzsi/NinebotDash/releases/tag/v1.6.7)（凭证迁移适配已修复，安装包以 Releases 为准）。构建是否完成以 [Actions](https://github.com/Composure17/CarDash/actions) 和 [Releases](https://github.com/Composure17/CarDash/releases) 为准。手动构建产物是**未签名测试版**，需要自行签名安装；构建通过不代表已通过实车或 Apple 认证测试。
 
 ## 自动更新
 
-- 每 12 小时只检查两边正式 iOS 发布版，北京时间每天 **08:17、20:17** 触发，GitHub 可能延迟调度。
-- **自动融合编译已暂停**：NinebotDash 1.6.6 改变凭证加载代码，导致旧补丁失配；现已人工修复并验证至 1.6.7，完整 IPA 尚待手动编译验证。定时和代码推送都不会运行 macOS 编译、打包或发布；检查成功的绿色状态不表示有新 IPA。
-- 手动确认上游兼容后，在 Actions 的 Run workflow 中明确勾选 `build_fusion` 才允许构建；仅勾选 `retry_failed` 不会启动编译。新版本也不会自动尝试构建。
-- 手动构建时先在 Linux 检查全部源码适配补丁，兼容检查通过后才申请 macOS 编译机；匹配失败时不会继续编译。
-- 排除草稿、预发布和仅 Android 更新，固定上游提交、IPA SHA-256 和融合代码版本。无变化时跳过编译。
-- 经手动允许后，使用 GitHub 标准 macOS runner 运行融合、测试、iPhoneOS arm64 编译与 IPA 校验，成功后发布 prerelease，保留此前成功版本。
-- 上游结构变化导致补丁或测试失败时停止本次发布并保留日志，需要修复融合适配。同一个失败候选默认跳过；可在 Actions 手动勾选 `retry_failed` 重试。
-- 发布网络中断可恢复，自动重试最多 3 次。长期无仓库活动时 GitHub 可能暂停定时任务，届时在 Actions 恢复。
+- 每 12 小时检查两边正式 iOS 发布版，北京时间每天 **08:17、20:17** 触发，GitHub 可能延迟调度。排除草稿、预发布及仅 Android 的更新。
+- **成功验证后启用自动构建**：完成一次人工审查后的完整构建及发布，并选择 `enable_auto_after_success`，才在 `automation/state` 分支记录开启自动构建。此前只检查更新，不申请 macOS 编译机。
+- 自动构建开启后，新版先在 Linux 准备并匹配全部适配补丁，通过后才运行 macOS 测试和 iPhoneOS arm64 编译，再完整打包校验及发布。已成功且状态完整的组合跳过编译和发布修复。
+- 补丁检查、编译或打包失败后，自动暂停后续所有版本的构建并保留此前成功 IPA；需要修复适配后，手动运行并勾选 `build_fusion`、`enable_auto_after_success` 才能恢复。单纯上游再发一个版本不会解除暂停。
+- 同一失败候选不重复编译；发布中断最多恢复 3 次。长期无仓库活动时 GitHub 可能暂停定时任务，届时在 Actions 恢复。
+- 九号 1.6.6/1.6.7 的凭证迁移补丁已人工修复，相关回归测试通过；是否已完成完整 IPA 验证，以 Actions 和 Releases 为准。
 
 无需向云端提供个人 Apple ID、签名证书或车辆密钥。
 

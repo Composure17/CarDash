@@ -100,6 +100,16 @@ class PublishRegressionTests(unittest.TestCase):
         _, reason = detect(FakeAPI(c, existing=existing, failed=True), c["integration_sha"])
         self.assertEqual(reason, "already-published")
 
+    def test_completed_success_does_not_repeat_publication_repair(self):
+        c = candidate()
+        from Tools.cardash_sync import required_assets
+        existing = {"id": 50, "draft": False, "tag_name": "cardash-auto-" + candidate_key(c)[:16],
+                    "assets": [{"name": n} for n in required_assets()]}
+        api = FakeAPI(c, existing=existing)
+        api.read_state = lambda: (record_result({}, c, "success", "run-1", 50), None)
+        _, reason = detect(api, c["integration_sha"])
+        self.assertEqual(reason, "already-successful")
+
     def test_new_verified_build_replaces_only_its_incomplete_draft(self):
         c = candidate()
         draft = {"id": 31, "draft": True, "tag_name": "cardash-auto-" + candidate_key(c)[:16],

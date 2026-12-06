@@ -64,3 +64,10 @@
 - Reviewed target: CarWithin v1.0.10 / 0b625a8c8369e018be5f13c27a8c0042d56b155a plus NinebotDash v1.6.7 / b0044cc011259a944f7d490f93c77542aedfb5b4. Next build version is 1.4.1; no new complete IPA exists yet.
 - Manual builds now run full source preparation on Linux before requesting a macOS runner. Automatic compilation remains disabled.
 - Automatic approval review rejected a proposed one-off workflow that would build on push as inconsistent with the pause. The proposed workflow was removed before any repository update. Only the adapter, regressions, pin/version metadata, manual preflight and documentation are submitted; starting a complete build still requires explicit manual action.
+
+## 2026-12-06 conditional restoration authorized
+
+- Owner explicitly authorized restoring automatic builds if this code passes complete validation. A reviewed recovery run is permitted to enable automation only after successful verified publication.
+- Runtime policy lives on automation/state and defaults to paused. A failed preparation/build/package result pauses every later upstream pair, not just the candidate that failed. A manually reviewed successful publication with enable_auto_after_success restores it without changing main or starting a redundant build.
+- Linux preflight failures are retained as step outcomes; candidate upload and failure-state recording still run, while the macOS build requires a successful preflight. Existing successful releases with complete state skip publication-repair work.
+- The recovery workflow is explicitly authorized for this validation; ordinary scheduled/push runs remain gated until success is recorded.

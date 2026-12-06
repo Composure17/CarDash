@@ -5,6 +5,9 @@ on:
       build_fusion:
         type: boolean
         default: false
+      enable_auto_after_success:
+        type: boolean
+        default: false
       pin_verified_baseline:
         type: boolean
         default: false
@@ -27,6 +30,10 @@ on:
         description: Build and publish only after manually reviewing upstream compatibility
         type: boolean
         default: false
+      enable_auto_after_success:
+        description: Enable automatic builds only after this reviewed build publishes successfully
+        type: boolean
+        default: false
       retry_failed:
         description: Retry the same previously failed upstream pair
         type: boolean
@@ -34,7 +41,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ inputs.pin_verified_baseline && 'cardash-wifi-reconnect-fix' || 'cardash-upstream-sync' }}
+  group: ${{ inputs.build_fusion && 'cardash-reviewed-sync' || 'cardash-upstream-sync' }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   detect:
@@ -44,6 +51,8 @@ jobs:
       build: ${{ steps.plan.outputs.build }}
       repair: ${{ steps.plan.outputs.repair }}
       candidate_key: ${{ steps.plan.outputs.candidate_key }}
+      allow_build: ${{ steps.plan.outputs.allow_build }}
+      compatible: ${{ steps.compatibility.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,24 +68,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RETRY_FAILED: ${{ inputs.retry_failed }}
           PIN_VERIFIED_BASELINE: ${{ inputs.pin_verified_baseline }}
+          MANUAL_BUILD: ${{ inputs.build_fusion }}
         run: |
           if [ "$PIN_VERIFIED_BASELINE" = "true" ]; then
             python Tools/pin_verified_baseline.py
           else
             args=()
             if [ "$RETRY_FAILED" = "true" ]; then args+=(--retry); fi
+            if [ "$MANUAL_BUILD" = "true" ]; then args+=(--allow-build); fi
             python Tools/cardash_sync.py detect "${args[@]}"
           fi
       - name: Check patch compatibility before requesting macOS
-        if: inputs.build_fusion && steps.plan.outputs.build == 'true'
+        id: compatibility
+        if: steps.plan.outputs.allow_build == 'true' && steps.plan.outputs.build == 'true'
+        continue-on-error: true
         run: |
           python3 Tools/cardash_sync.py hydrate
           python3 Tools/prepare_fusion.py --output build/compatibility-preflight
       - name: Report check-only mode
-        if: ${{ !inputs.build_fusion }}
-        run: echo 'Check only. Automatic fusion is paused; upstream versions and the detection decision are in the previous step. No macOS build, packaging or publication will run. After reviewing compatibility, manually run this workflow with build_fusion enabled.' >> "$GITHUB_STEP_SUMMARY"
+        if: steps.plan.outputs.allow_build != 'true'
+        run: echo 'Check only. Automatic fusion is paused until a reviewed build is successfully published. No macOS build, packaging or publication will run.' >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve fixed candidate
-        if: inputs.build_fusion && (steps.plan.outputs.build == 'true' || steps.plan.outputs.repair == 'true')
+        if: steps.plan.outputs.allow_build == 'true' && (steps.plan.outputs.build == 'true' || steps.plan.outputs.repair == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: candidate
@@ -84,7 +97,7 @@ jobs:
           retention-days: 3
   build:
     needs: detect
-    if: inputs.build_fusion && needs.detect.outputs.build == 'true'
+    if: needs.detect.outputs.allow_build == 'true' && needs.detect.outputs.build == 'true' && needs.detect.outputs.compatible == 'true'
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -122,7 +135,7 @@ jobs:
           if-no-files-found: warn
   package:
     needs: [detect, build]
-    if: inputs.build_fusion && needs.build.result == 'success'
+    if: needs.detect.outputs.allow_build == 'true' && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -152,7 +165,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [detect, build, package]
-    if: always() && inputs.build_fusion && (needs.detect.outputs.build == 'true' || needs.detect.outputs.repair == 'true')
+    if: always() && needs.detect.outputs.allow_build == 'true' && (needs.detect.outputs.build == 'true' || needs.detect.outputs.repair == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -176,4 +189,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CARDASH_EXPECTED_KEY: ${{ needs.detect.outputs.candidate_key }}
           BUILD_RESULT: ${{ needs.detect.outputs.repair == 'true' && 'published' || needs.package.result }}
+          CARDASH_ENABLE_AUTO_AFTER_SUCCESS: ${{ inputs.enable_auto_after_success }}
         run: python3 Tools/cardash_sync.py finish --result "$BUILD_RESULT"

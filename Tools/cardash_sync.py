@@ -99,7 +99,11 @@ def decide(candidate, state, retry=False):
     return "build"
 
 
-def record_result(state, candidate, status, run_url, release_id=None):
+def builds_allowed(state, manually_requested=False):
+    return manually_requested is True or state.get("automatic_build_enabled") is True
+
+
+def record_result(state, candidate, status, run_url, release_id=None, *, enable_auto_after_success=False):
     if status not in ("success", "failure", "publication-interrupted"):
         raise ValueError("invalid terminal status")
     if status == "success" and (not isinstance(release_id, int) or release_id <= 0):
@@ -114,6 +118,12 @@ def record_result(state, candidate, status, run_url, release_id=None):
     result.setdefault("attempts", {})[key] = attempt
     if status == "success":
         result["latest_success"] = copy.deepcopy(attempt)
+        if enable_auto_after_success:
+            result["automatic_build_enabled"] = True
+    elif status == "failure":
+        # Pause for every future upstream pair until a reviewed build succeeds.
+        # A new release must not repeatedly retry a broken integration adapter.
+        result["automatic_build_enabled"] = False
     if len(result["attempts"]) > 100:
         keep = sorted(result["attempts"], key=lambda k: result["attempts"][k]["recorded_at"])[-100:]
         result["attempts"] = {k: result["attempts"][k] for k in keep}
@@ -275,7 +285,9 @@ def detect(client, integration_sha, retry=False):
             "asset_size": asset["size"]}
     validate_candidate(candidate)
     state, _ = client.read_state()
-    reason = "already-published" if complete_release(get_release(client, candidate)) else decide(candidate, state, retry)
+    reason = decide(candidate, state, retry)
+    if complete_release(get_release(client, candidate)) and reason != "already-successful":
+        reason = "already-published"
     return candidate, reason
 
 
@@ -411,6 +423,9 @@ def main():
     parser.add_argument("--candidate", type=Path, default=Path("candidate.json"))
     parser.add_argument("--integration-sha", default=os.environ.get("GITHUB_SHA", ""))
     parser.add_argument("--retry", action="store_true")
+    parser.add_argument("--allow-build", action="store_true")
+    parser.add_argument("--enable-auto-after-success", action="store_true",
+                        default=os.environ.get("CARDASH_ENABLE_AUTO_AFTER_SUCCESS") == "true")
     parser.add_argument("--result", default="failure")
     parser.add_argument("--artifacts", type=Path, default=Path("release"))
     parser.add_argument("--expected-key", default=os.environ.get("CARDASH_EXPECTED_KEY", ""))
@@ -419,6 +434,8 @@ def main():
     if args.command == "detect":
         client = GitHub(args.repository)
         candidate, reason = detect(client, args.integration_sha, args.retry)
+        policy_state, _ = client.read_state()
+        allow_build = builds_allowed(policy_state, args.allow_build)
         args.candidate.write_text(json.dumps(candidate, indent=2) + "\n")
         output = os.environ.get("GITHUB_OUTPUT")
         if output:
@@ -426,7 +443,8 @@ def main():
                 stream.write("build=" + str(reason == "build").lower() + "\n")
                 stream.write("repair=" + str(reason == "already-published").lower() + "\n")
                 stream.write("candidate_key=" + candidate_key(candidate) + "\n")
-        print(json.dumps({"decision": reason, "candidate": candidate}, indent=2))
+                stream.write("allow_build=" + str(allow_build).lower() + "\n")
+        print(json.dumps({"decision": reason, "builds_allowed": allow_build, "candidate": candidate}, indent=2))
     elif args.command == "hydrate":
         candidate = json.loads(args.candidate.read_text())
         if args.expected_key:
@@ -448,7 +466,8 @@ def main():
         finally:
             state, sha = client.read_state()
             run = "https://github.com/" + args.repository + "/actions/runs/" + os.environ.get("GITHUB_RUN_ID", "")
-            client.write_state(record_result(state, candidate, outcome, run, release_id), sha)
+            client.write_state(record_result(state, candidate, outcome, run, release_id,
+                                            enable_auto_after_success=args.enable_auto_after_success), sha)
         if outcome != "success":
             raise SystemExit("Build failed; last successful release was preserved.")
         print("Published prerelease ID", release_id)

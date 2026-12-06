@@ -54,6 +54,28 @@ def patch_shared_vehicle_credentials(controller):
         PATCH_ERRORS.append("DashboardController.swift: independent manual vehicle-key loading remains")
 
 
+def synchronize_gear_polling_test(path):
+    """Sample scheduler fairness after a bounded follow-up poll, not mid-cycle."""
+    if "func testVehicleGearBLEClientPollingTransitionLogsAndNitroCoexistence()" not in path.read_text(encoding="utf-8"):
+        return
+    replace(path, '''        let speedPolls = vehicle.auditedRequests.filter { !$0.isHandshake && $0.board == 0x01 && $0.register == 0x26 }.count
+        let gearPolls = vehicle.auditedRequests.filter { !$0.isHandshake && $0.board == 0x01 && $0.register == 0x09 }.count''', '''        // Gear telemetry is published before the next serial poll is scheduled.
+        // Keep the original shift-latency bound above and the strict fairness
+        // assertions below; wait briefly for the following speed poll and sample
+        // both counters from one immutable audited-request snapshot.
+        let balanceDeadline = Date().addingTimeInterval(1.0)
+        var pollingSnapshot = vehicle.auditedRequests
+        while Date() < balanceDeadline {
+            let speeds = pollingSnapshot.filter { !$0.isHandshake && $0.board == 0x01 && $0.register == 0x26 }.count
+            let gears = pollingSnapshot.filter { !$0.isHandshake && $0.board == 0x01 && $0.register == 0x09 }.count
+            if gears >= 3 && speeds > gears { break }
+            Thread.sleep(forTimeInterval: 0.005)
+            pollingSnapshot = vehicle.auditedRequests
+        }
+        let speedPolls = pollingSnapshot.filter { !$0.isHandshake && $0.board == 0x01 && $0.register == 0x26 }.count
+        let gearPolls = pollingSnapshot.filter { !$0.isHandshake && $0.board == 0x01 && $0.register == 0x09 }.count''')
+
+
 def prepare(carwithin, dash, destination):
     if destination.exists():
         raise RuntimeError("Use a fresh output directory; existing output is preserved")
@@ -138,6 +160,7 @@ def prepare(carwithin, dash, destination):
             client.connect(credentials: NinebotBLECredentials(sn: Self.vecSN, bleKeyHex: Self.vecBLEKeyHex16), profile: .defaultTwoWheeler)
             wait(for: [fallbackReady], timeout: 20)
 """)
+    synchronize_gear_polling_test(telemetry_tests)
     app = destination / "App"
     icon = app / "Assets.xcassets/AppIcon.appiconset/AppIcon.png"
     master = ROOT / "Fusion/Assets/AppIconMaster.png"

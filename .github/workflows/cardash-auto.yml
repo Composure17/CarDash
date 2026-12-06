@@ -2,6 +2,9 @@ name: CarDash automatic update
 on:
   workflow_call:
     inputs:
+      build_fusion:
+        type: boolean
+        default: false
       pin_verified_baseline:
         type: boolean
         default: false
@@ -20,6 +23,10 @@ on:
       - 'Fusion/**'
   workflow_dispatch:
     inputs:
+      build_fusion:
+        description: Build and publish only after manually reviewing upstream compatibility
+        type: boolean
+        default: false
       retry_failed:
         description: Retry the same previously failed upstream pair
         type: boolean
@@ -60,8 +67,11 @@ jobs:
             if [ "$RETRY_FAILED" = "true" ]; then args+=(--retry); fi
             python Tools/cardash_sync.py detect "${args[@]}"
           fi
+      - name: Report check-only mode
+        if: ${{ !inputs.build_fusion }}
+        run: echo 'Check only. Automatic fusion is paused; upstream versions and the detection decision are in the previous step. No macOS build, packaging or publication will run. After reviewing compatibility, manually run this workflow with build_fusion enabled.' >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve fixed candidate
-        if: steps.plan.outputs.build == 'true' || steps.plan.outputs.repair == 'true'
+        if: inputs.build_fusion && (steps.plan.outputs.build == 'true' || steps.plan.outputs.repair == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: candidate
@@ -69,7 +79,7 @@ jobs:
           retention-days: 3
   build:
     needs: detect
-    if: needs.detect.outputs.build == 'true'
+    if: inputs.build_fusion && needs.detect.outputs.build == 'true'
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -107,7 +117,7 @@ jobs:
           if-no-files-found: warn
   package:
     needs: [detect, build]
-    if: needs.build.result == 'success'
+    if: inputs.build_fusion && needs.build.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -137,7 +147,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [detect, build, package]
-    if: always() && (needs.detect.outputs.build == 'true' || needs.detect.outputs.repair == 'true')
+    if: always() && inputs.build_fusion && (needs.detect.outputs.build == 'true' || needs.detect.outputs.repair == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

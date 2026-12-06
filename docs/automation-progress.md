@@ -49,3 +49,10 @@
 - IPA SHA256 f929cd159364907633ab003eeaff7f922aaaaa2af09d07e50aa68499834a1a74 (7896028 bytes), unsigned, device_tested=false, apple_authentication_tested=false.
 - Preserved upstream Wi-Fi auto-start and active/background native recovery. Fusion navigation no longer invents manual-stop suppression. Added cold-start-safe start/stop AppIntents and the unique cardash://start and cardash://stop URL scheme; all three AppIntent actions are present in the built metadata. OS-controlled unlock/background constraints and MZ130 behavior still need a device retest.
 - Standard updater remains active every 12 hours; obsolete one-off pinned 1.3.1 workflow retired to prevent an old baseline from replacing the latest pair.
+
+## 2026-12-06 check-only automation
+
+- Upstream NinebotDash v1.6.6 failed preparation in run 47495214776: DashboardController credential-loading patch matched zero locations. No new IPA was published; the verified 1.4.0 build1209 remains current.
+- Today NinebotDash v1.6.7 was published; CarWithin iOS remains v1.0.10. Scheduled checks 47565408834 and 47622952963 succeeded while build/package/publish were skipped for the prior failed candidate.
+- At owner request, automatic compilation is paused for every upstream pair. The 12-hour lightweight check remains. Explicit boolean build_fusion defaults to false for manual and reusable workflows; compilation, packaging, publication and candidate uploads all require it. Push/schedule events cannot enable it. No macOS build is requested merely by a new release or integration commit.
+- Manual workflow execution after compatibility review must explicitly enable build_fusion; retry_failed alone does not permit a build.

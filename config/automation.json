@@ -2,5 +2,6 @@
   "check_interval_hours": 12,
   "schedule_enabled": true,
   "release_channel": "prerelease",
-  "repository_visibility": "public"
+  "repository_visibility": "public",
+  "manual_check_requested_at": "2026-12-08T00:28:58+08:00"
 }

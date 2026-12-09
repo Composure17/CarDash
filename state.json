@@ -98,6 +98,13 @@
       "run_url": "https://github.com/Composure17/CarDash/actions/runs/47867166888",
       "recorded_at": "2026-12-07T16:31:51.277887+00:00",
       "release_id": null
+    },
+    "e9a2b1c9d96c0f9e91243ecb7d4174e4308b38d606ae33315b999996e7fa344a": {
+      "candidate_key": "e9a2b1c9d96c0f9e91243ecb7d4174e4308b38d606ae33315b999996e7fa344a",
+      "status": "failure",
+      "run_url": "https://github.com/Composure17/CarDash/actions/runs/48224573681",
+      "recorded_at": "2026-12-09T04:08:36.425487+00:00",
+      "release_id": null
     }
   },
   "latest_success": {

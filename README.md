@@ -2,7 +2,7 @@
 
 CarDash 是 CarWithin 与 NinebotDash 的非官方 iOS 融合版本，一个应用内提供 CarPlay 和仪表导航两种模式。使用统一的车辆配对入口；两个模式读取同一份已确认的蓝牙凭证，切换前等待旧连接释放。
 
-本轮适配目标：[CarWithin v1.0.10](https://github.com/xmz28/CarWithin/releases/tag/v1.0.10) + [NinebotDash v1.6.7](https://github.com/zyfzsi/NinebotDash/releases/tag/v1.6.7)（凭证迁移适配已修复，安装包以 Releases 为准）。构建是否完成以 [Actions](https://github.com/Composure17/CarDash/actions) 和 [Releases](https://github.com/Composure17/CarDash/releases) 为准。手动构建产物是**未签名测试版**，需要自行签名安装；构建通过不代表已通过实车或 Apple 认证测试。
+本轮适配目标：[CarWithin v1.1.0](https://github.com/xmz28/CarWithin/releases/tag/v1.1.0) + [NinebotDash v1.6.8](https://github.com/zyfzsi/NinebotDash/releases/tag/v1.6.8)（CarDash 1.5.0 适配目标，安装包以 Releases 为准）。构建是否完成以 [Actions](https://github.com/Composure17/CarDash/actions) 和 [Releases](https://github.com/Composure17/CarDash/releases) 为准。手动构建产物是**未签名测试版**，需要自行签名安装；构建通过不代表已通过实车或 Apple 认证测试。
 
 ## 自动更新
 
@@ -51,7 +51,7 @@ bash Tools/build_fusion.sh
 
 Release 标签用于记录发布时的 main；实际编译提交和上游版本以 candidate.json、源码包内 SOURCE-LOCK.json 及发布说明为准。编译在 macOS 完成，完整打包和独立复核在 Linux 完成，保留全部认证资源校验。
 
-## 1.4.0 最新融合版
+## 1.4.0 历史融合版
 
 [CarDash 1.4.0 build1209](https://github.com/Composure17/CarDash/releases/tag/cardash-auto-6ab9c2893deb29bb) 已融合 CarWithin 1.0.10 + NinebotDash 1.6.5，保留上游 Scene 生命周期、仪表 Wi-Fi 自动启动、持续连接和活动组件。新增投屏启动/停止快捷指令及冷启动请求暂存，修复切换模式误标记手动停止，并保留上游进行中的后台恢复。
 

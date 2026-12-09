@@ -9,7 +9,7 @@ permissions:
   contents: write
 jobs:
   reviewed-fusion:
-    name: Reviewed recovery with scheduler-aware polling tests
+    name: Reviewed CarWithin 1.1.0 and NinebotDash 1.6.8 fusion
     uses: ./.github/workflows/cardash-auto.yml
     with:
       build_fusion: true

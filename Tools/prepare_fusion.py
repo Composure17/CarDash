@@ -5,6 +5,7 @@ Unofficial integration modified 2026-12-02. No credentials or identity are read 
 Every patch has an exact-count anchor and fails closed when upstream changes.
 """
 import argparse
+import ast
 import os
 import pathlib
 import plistlib
@@ -12,6 +13,7 @@ import shutil
 import json
 import struct
 import subprocess
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -30,6 +32,57 @@ def replace(path, old, new, count=1):
 
 def insert_class(path, declaration, code):
     replace(path, declaration, declaration + "\n" + code)
+
+
+def integrate_project_package(path):
+    """Append fusion references to the main PBX objects, preserving upstream libraries."""
+    source = path.read_text(encoding="utf-8")
+    parsed = ast.parse(source)
+    required = {"frameworks": ("files", "dash_link"),
+                "target": ("packageProductDependencies", "dash_product"),
+                "project": ("packageReferences", "local_package")}
+    found = {name: [] for name in required}
+    for node in ast.walk(parsed):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "add" and len(node.args) >= 2
+                and isinstance(node.args[0], ast.Constant)
+                and node.args[0].value in found):
+            found[node.args[0].value].append(node.args[1])
+    if any(len(nodes) != 1 for nodes in found.values()):
+        raise RuntimeError("Unknown Xcode generator: main PBX objects are missing or ambiguous")
+    raw = source.encode("utf-8")
+    lines = raw.splitlines(keepends=True)
+    edits = []
+    for name, (property_name, reference) in required.items():
+        original = found[name][0]
+        if isinstance(original, ast.Constant) and isinstance(original.value, str):
+            values = [ast.Constant(original.value)]
+        elif isinstance(original, ast.JoinedStr):
+            values = list(original.values)
+        else:
+            raise RuntimeError("Unsupported PBX body expression: " + name)
+        pattern = re.compile(r"\b" + re.escape(property_name) + r"\s*=\s*\(")
+        locations = [(index, match.end()) for index, value in enumerate(values)
+                     if isinstance(value, ast.Constant) and isinstance(value.value, str)
+                     for match in pattern.finditer(value.value)]
+        if len(locations) > 1 or (not locations and name == "frameworks"):
+            raise RuntimeError("Unknown PBX property layout: " + name + "." + property_name)
+        inserted = ast.FormattedValue(value=ast.Name(id=reference, ctx=ast.Load()), conversion=-1)
+        if locations:
+            index, position = locations[0]
+            value = values[index].value
+            values[index:index + 1] = [ast.Constant(value[:position]), inserted,
+                                      ast.Constant("," + value[position:])]
+        else:
+            values.extend([ast.Constant(" " + property_name + " = ("), inserted, ast.Constant(",);")])
+        expression = ast.fix_missing_locations(ast.JoinedStr(values=values))
+        start = sum(map(len, lines[:original.lineno - 1])) + original.col_offset
+        end = sum(map(len, lines[:original.end_lineno - 1])) + original.end_col_offset
+        edits.append((start, end, ast.unparse(expression).encode("utf-8")))
+    for start, end, body in sorted(edits, reverse=True):
+        raw = raw[:start] + body + raw[end:]
+    ast.parse(raw.decode("utf-8"))
+    path.write_bytes(raw)
 
 
 def patch_shared_vehicle_credentials(controller):
@@ -494,7 +547,7 @@ def prepare(carwithin, dash, destination):
     # A distinct app identity retains upstream notices and ships both license texts.
     info_path = app / "Info.plist"
     info = plistlib.loads(info_path.read_bytes())
-    info.update(CFBundleDisplayName="CarDash", CFBundleName="CarDash", CFBundleShortVersionString=os.environ.get("CARDASH_VERSION", "1.4.1"), CFBundleVersion=os.environ.get("CARDASH_BUILD", "1301"))
+    info.update(CFBundleDisplayName="CarDash", CFBundleName="CarDash", CFBundleShortVersionString=os.environ.get("CARDASH_VERSION", "1.5.0"), CFBundleVersion=os.environ.get("CARDASH_BUILD", "1401"))
     if scene_lifecycle:
         info["CFBundleURLTypes"] = [{"CFBundleURLName": "local.lok.ridescreen.fusion.projection", "CFBundleURLSchemes": ["cardash"]}]
     for key, value in plistlib.loads((dash / "iOSApp/Info.plist").read_bytes()).items():
@@ -527,14 +580,7 @@ for path in sorted(root.glob('App/Fusion-*.txt')):
 local_package = add('fusion-package', 'isa = XCLocalSwiftPackageReference; relativePath = Vendor/NinebotDash;')
 dash_product = add('fusion-product', f'isa = XCSwiftPackageProductDependency; package = {local_package}; productName = NinebotDashCore;')
 dash_link = add('fusion-link', f'isa = PBXBuildFile; productRef = {dash_product};')''')
-    replace(generator, "add('frameworks', 'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')", "add('frameworks', f'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ({dash_link},); runOnlyForDeploymentPostprocessing = 0;')")
-    if "'widget-target'" in generator.read_text(encoding="utf-8"):
-        # 1.0.10 adds a widget target; its empty dependencies line is no longer
-        # the main app's line. Link NinebotDashCore to the app, not the widget.
-        replace(generator, 'dependencies = ({uid("widget-dependency")},);', 'dependencies = ({uid("widget-dependency")},); packageProductDependencies = ({dash_product},);')
-    else:
-        replace(generator, "buildRules = (); dependencies = ();", "buildRules = (); dependencies = (); packageProductDependencies = ({dash_product},);")
-    replace(generator, "projectDirPath = \"\"; projectRoot = \"\"; targets =", "packageReferences = ({local_package},); projectDirPath = \"\"; projectRoot = \"\"; targets =")
+    integrate_project_package(generator)
     # Windows paths are accepted for local patch verification; Xcode generation runs on macOS.
     # Existing signing options are deliberately ignored for this fresh generated build.
     existing = destination / "TDSCarKit.xcodeproj/project.pbxproj"

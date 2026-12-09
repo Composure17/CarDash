@@ -74,3 +74,10 @@
 
 - Recovery preflight initially exposed missing ffmpeg on Linux; the dependency is now provisioned before source preparation.
 - Full run 47667836664 passed all 172 CarWithin/fusion tests but failed one of 143 NinebotDash tests: the new gear test sampled immediately after the final gear reply and saw speed/gear counts 3/3. Gear telemetry is published before scheduling the next serial poll. The fusion test adapter now waits at most one second for a following speed poll and uses one immutable audited snapshot for both counters. Original strict speed-greater-than-gear and sub-second shift-latency assertions remain; production polling behavior is unchanged. Automatic builds correctly remained paused after this failure.
+
+## 2026-12-09 latest upstream fusion
+
+- Owner requested a newly fused IPA: CarWithin v1.1.0 / a4c926f8831bf954db70b84a8ff4d7e39862ba9b and NinebotDash v1.6.8 / 2de45ec838c373c1806227d4888041cf60fc8836. CarDash version 1.5.0.
+- Replaced fragile project-generator text anchors with Python AST selection of the main frameworks, application target and project objects. Append NinebotDash package references while retaining existing OpenCfMotoCore links and preserving the widget target. Unknown or ambiguous shapes stop preparation.
+- Connected upstream 1.1.0 start/stop AppIntents through the fusion root so tab handoff and cold-start routing remain consistent. Existing upstream Wi-Fi auto-start/reconnect logic is retained.
+- All 54 local Python regressions passed. Production adapters matched the latest NinebotDash tests/controller/views. Actual upstream generator contains both required dependency sets after adaptation. Complete macOS build and IPA publication remain gated by the full pipeline.

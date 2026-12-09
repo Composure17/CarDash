@@ -13,6 +13,15 @@ final class FusionRootController: UITabBarController, UITabBarControllerDelegate
     var projectionURLHandler: ((URL) -> Void)?
     var carPlayReceiverForFusion: ReceiverViewController { receiver }
 
+    // Upstream 1.1.0 AppIntents route through SceneDelegate. Keep the same
+    // handoff and cold-launch behavior as CarDash's own projection intents.
+    func handleProjectionCommand(_ command: ReceiverViewController.ProjectionCommand) {
+        switch command {
+        case .start: handleProjectionURL(FusionProjectionCommand.start.fusionURL)
+        case .stop: handleProjectionURL(FusionProjectionCommand.stop.fusionURL)
+        }
+    }
+
     func handleProjectionURL(_ url: URL) {
         guard let command = FusionProjectionCommand(url: url) else { return }
         loadViewIfNeeded()

@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "version": "1.4.1",
+  "version": "1.5.0",
   "upstreams": {
     "CarWithin": {
       "repository": "xmz28/CarWithin",
-      "tag": "v1.0.10",
-      "sha": "0b625a8c8369e018be5f13c27a8c0042d56b155a"
+      "tag": "v1.1.0",
+      "sha": "a4c926f8831bf954db70b84a8ff4d7e39862ba9b"
     },
     "NinebotDash": {
       "repository": "zyfzsi/NinebotDash",
-      "tag": "v1.6.7",
-      "sha": "b0044cc011259a944f7d490f93c77542aedfb5b4"
+      "tag": "v1.6.8",
+      "sha": "2de45ec838c373c1806227d4888041cf60fc8836"
     }
   }
 }

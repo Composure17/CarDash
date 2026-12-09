@@ -9,7 +9,7 @@ permissions:
   contents: write
 jobs:
   reviewed-fusion:
-    name: Reviewed CarWithin 1.1.0 and NinebotDash 1.6.8 fusion
+    name: Reviewed latest fusion with upstream phone orientation support
     uses: ./.github/workflows/cardash-auto.yml
     with:
       build_fusion: true

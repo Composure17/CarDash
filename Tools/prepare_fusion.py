@@ -34,6 +34,24 @@ def insert_class(path, declaration, code):
     replace(path, declaration, declaration + "\n" + code)
 
 
+def extract_orientation_support(entry, output):
+    """Retain the shared orientation helper without a second App entry point."""
+    source = entry.read_text(encoding="utf-8")
+    if "enum OrientationController" not in source:
+        return False
+    marker = "struct OpenNinebotDashIntent: AppIntent {"
+    if source.count(marker) != 1:
+        raise RuntimeError("Unknown NinebotDash orientation-support boundary")
+    prefix = source.split(marker, 1)[0]
+    if (prefix.count("final class AppOrientationDelegate:") != 1
+            or prefix.count("enum OrientationController") != 1
+            or "@main" in prefix
+            or prefix.count("#if") != prefix.count("#endif") + 1):
+        raise RuntimeError("Unsupported NinebotDash orientation-support layout")
+    output.write_text(prefix.rstrip() + "\n#endif\n", encoding="utf-8", newline="\n")
+    return True
+
+
 def integrate_project_package(path):
     """Append fusion references to the main PBX objects, preserving upstream libraries."""
     source = path.read_text(encoding="utf-8")
@@ -235,6 +253,8 @@ def prepare(carwithin, dash, destination):
         text = text.replace("打开 NinebotDash", "打开 CarDash")
         filename = "DashBackgroundKeepAlive.swift" if file.name == "BackgroundKeepAlive.swift" else file.name
         (ui / filename).write_text(text, encoding="utf-8", newline="\n")
+    has_orientation_support = extract_orientation_support(
+        dash / "iOSApp/NinebotDashApp.swift", ui / "DashOrientationSupport.swift")
     for file in (ROOT / "Fusion/App").glob("*.swift"):
         shutil.copy2(file, app / file.name)
     shutil.copy2(ROOT / "Fusion/FusionVehicleBinding.swift", destination / "Sources/TDSCarKitCore")
@@ -262,6 +282,13 @@ def prepare(carwithin, dash, destination):
         replace(app / "AppDelegate.swift", "let navigation = UINavigationController(rootViewController: ReceiverViewController())", "let navigation = UINavigationController(rootViewController: FusionRootController())\n        navigation.setNavigationBarHidden(true, animated: false)")
     replace(app / "AppDelegate.swift", "import UIKit", "import UIKit\nimport Darwin")
     replace(app / "AppDelegate.swift", "final class AppDelegate: UIResponder, UIApplicationDelegate {", "final class AppDelegate: UIResponder, UIApplicationDelegate {\n    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {\n        signal(SIGPIPE, SIG_IGN)\n        return true\n    }")
+    if has_orientation_support:
+        replace(app / "AppDelegate.swift", "final class AppDelegate: UIResponder, UIApplicationDelegate {", '''final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        AppOrientationDelegate.orientationMask
+    }
+''')
 
     vehicle = app / "NinebotVehicleConnection.swift"
     replace(vehicle, "import Foundation", "import Foundation\n#if canImport(TDSCarKitCore)\nimport TDSCarKitCore\n#endif")
